@@ -34,8 +34,29 @@ def rpo_mjcf() -> str:
     )
 
 
-def build(actuator: str = "rpo", render: bool = False, self_collision: bool = True) -> mujoco.MjModel:
+def _terrain_module():
+    import importlib.util
+    import os
+
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "LearningRLsim", "LearningRLsim", "terrain.py")
+    spec = importlib.util.spec_from_file_location("_learningrlsim_terrain", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+TERRAIN = _terrain_module()  # LearningRLsim's terrain.py, so the judge builds the same field
+
+
+def build(
+    actuator: str = "rpo",
+    render: bool = False,
+    self_collision: bool = True,
+    terrain: str = "flat",
+    terrain_seed: int = 0,
+) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(rpo_mjcf())
+    TERRAIN.add_terrain(spec, terrain, terrain_seed)
     o = spec.option
     o.timestep = SIM_DT
     o.solver = mujoco.mjtSolver.mjSOL_NEWTON
@@ -43,8 +64,8 @@ def build(actuator: str = "rpo", render: bool = False, self_collision: bool = Tr
     selfcol = {b for pair in SELF_PAIRS for b in pair} if self_collision else set()
     for b in spec.bodies:
         for g in list(b.geoms):
-            if g.name == "ground":
-                g.name = "floor"
+            if b.name == "world":  # the ground plane, or the terrain that replaced it
+                g.name = "floor" if g.name == "ground" else g.name
             elif b.name in FEET and g.type == mujoco.mjtGeom.mjGEOM_MESH:
                 g.name = f"{b.name}_col"  # the vendor collider, unchanged
             elif b.name in selfcol and g.type == mujoco.mjtGeom.mjGEOM_MESH and g.contype:

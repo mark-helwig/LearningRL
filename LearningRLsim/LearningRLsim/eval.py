@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from LearningRLsim import __version__, library, runconfig
+from LearningRLsim import terrain as terrains
 from LearningRLsim.commands.keyboard import KeyboardError, KeyboardSource
 from LearningRLsim.commands.scripted import ScriptedSource, TimelineError
 from LearningRLsim.commands.sources import CommandManager, CommandSource
@@ -83,6 +84,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="sliding friction on every geom (FLAT_TERRAIN_CFG's 1.0)",
     )
     physics.add_argument("--gravity", type=float, default=SimOverrides.gravity)
+    physics.add_argument(
+        "--terrain",
+        choices=terrains.TERRAINS,
+        default="flat",
+        help="ground: the MJCF's plane, or LearningRLlab's boxes field (0.5 m boxes, +-5 cm); boxes raises the spawn "
+        "by the max box height, as BOXES_TERRAIN_CFG's origin does",
+    )
+    physics.add_argument("--terrain-seed", type=int, default=0, help="the boxes field's height draw")
     physics.add_argument(
         "--self-collision",
         action="store_true",
@@ -373,11 +382,15 @@ def _overrides(args: argparse.Namespace, cfg: runconfig.RunConfig) -> SimOverrid
         spawn, source = cfg.root_height, "read"
     else:
         spawn, source = SimOverrides.spawn_height, "assumed"
+    if args.terrain == "boxes":
+        spawn += terrains.MAX_HEIGHT
     return SimOverrides(
         spawn_height=spawn,
         friction=args.friction,
         gravity=args.gravity,
         self_collision=args.self_collision,
+        terrain=args.terrain,
+        terrain_seed=args.terrain_seed,
         spawn_height_source=source,
     )
 

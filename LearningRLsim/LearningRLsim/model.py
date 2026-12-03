@@ -33,6 +33,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from LearningRLsim import terrain as terrains
 from LearningRLsim.objects import ObjectSpec
 from LearningRLsim.runconfig import RunConfig
 
@@ -141,6 +142,9 @@ class SimOverrides:
     gravity: float = -9.81
     self_collision: bool = False
     """Robot colliders also collide with each other (a vendor MJCF such as the RPO's ships contype=1 conaffinity=0)."""
+    terrain: str = "flat"
+    """`terrain.TERRAINS`; "boxes" swaps the ground plane for LearningRLlab's boxes field (seed `terrain_seed`)."""
+    terrain_seed: int = 0
     spawn_height_source: str = "assumed"
     """"read" when `spawn_height` came from config.yaml's `init_state`."""
 
@@ -158,6 +162,7 @@ class SimOverrides:
                 "source": "assumed",
                 "note": "robot colliders collide pairwise, except body pairs already touching in the default pose",
             },
+            "terrain": {"value": self.terrain, "seed": self.terrain_seed, "source": "assumed"},
         }
 
 
@@ -201,6 +206,7 @@ class RobotModel:
             spec = mujoco.MjSpec.from_file(str(mjcf))
             for obj in self.objects:
                 _add_object(spec, obj)
+            terrains.add_terrain(spec, overrides.terrain, overrides.terrain_seed)
             if overrides.self_collision:
                 skip = {obj.name for obj in self.objects}
                 for body in spec.bodies[1:]:

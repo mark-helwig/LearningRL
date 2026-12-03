@@ -85,7 +85,8 @@ def main():
         cur = getattr(pcfg, k)
         setattr(pcfg, k, type(cur)(json.loads(v)))
 
-    exp = f"learningrl_jax_{args.task}" + ("_pace" if ecfg.actuator == "pace" else "")
+    exp = f"learningrl_jax_{args.task}" + ("_boxes" if ecfg.terrain == "boxes" else "")
+    exp += "_pace" if ecfg.actuator == "pace" else ""
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     run_dir = os.path.abspath(os.path.join(LOG_ROOT, exp, f"{stamp}_{args.run_name}"))
     os.makedirs(run_dir, exist_ok=True)

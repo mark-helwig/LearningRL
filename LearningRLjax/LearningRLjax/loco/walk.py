@@ -79,6 +79,11 @@ class EnvCfg:
     standing_frac: float = 0.1
     resample_s: float = 10.0
     self_collision: bool = True  # scene.SELF_PAIRS
+    terrain: str = (
+        "flat"  # "boxes": HCRL Walk-v0's field; stance-relative clearance, action_rate -0.05, knees may touch
+    )
+    terrain_seed: int = 0
+    spawn_range: float = 4.0  # m, boxes: uniform spawn x, y
     leg_gap: tuple = (0.15, 0.12)  # m, min left-right spacing of the knees, feet (heading frame); default 0.19, 0.14
     nconmax: int = 32
     naccdmax: int = 8  # mesh-mesh (SELF_PAIRS) contacts per env; sizes MJWarp's per-step EPA scratch
@@ -149,7 +154,15 @@ class Env:
         self.cfg = c = cfg
         self.N = N = c.num_envs
         self.weights = dict(weights or (SOFT_WEIGHTS if c.soft else WALK_WEIGHTS))
-        self.m = m = scene.build(c.actuator, self_collision=c.self_collision)
+        self.m = m = scene.build(
+            c.actuator, self_collision=c.self_collision, terrain=c.terrain, terrain_seed=c.terrain_seed
+        )
+        self.boxes = c.terrain == "boxes"
+        if self.boxes:
+            self.weights["action_rate"] = -0.05  # HCRL Walk-v0; use_flat_terrain sets -0.01
+        self.hmap = jnp.asarray(
+            scene.TERRAIN.boxes_heights(c.terrain_seed) if self.boxes else np.zeros((1, 1)), jnp.float32
+        )
         self.act = robot.actuator_params(c.actuator)
         self.limits = jnp.asarray(scene.soft_limits(m))
         self.feet = np.asarray([m.body(f).id for f in scene.FEET])
@@ -157,9 +170,10 @@ class Env:
         self.gap_bodies = np.asarray(
             [[m.body(f"{side}_{b}").id for side in ("left", "right")] for b in ("knee_link", "ankle_roll_link")]
         )
+        shin = ("ankle", "knee") if c.terrain == "boxes" else ("ankle",)
         self.low_bodies = np.asarray(
-            [b for b in range(2, m.nbody) if "ankle" not in m.body(b).name]
-        )  # non-foot bodies: one at the floor is a fall (Isaac: knee or above touching down)
+            [b for b in range(2, m.nbody) if not any(k in m.body(b).name for k in shin)]
+        )  # a body at the floor is a fall (Isaac: knee or above touching down; boxes: above the knee)
         self.bw = float(m.body_mass.sum() * 9.81)
         self.group = jnp.asarray(robot.GROUP_OF)
         self.mx = mjx.put_model(m, impl="warp")
@@ -230,6 +244,16 @@ class Env:
             return a_last
         return jnp.concatenate((a_last[:, : robot.J], jnp.clip(a_last[:, robot.J :], -3.0, 3.0)), -1)
 
+    def ground_z(self, xy):
+        """Terrain top under world xy (..., 2) (LearningRLsim terrain.ground_z); 0 on flat ground."""
+        if not self.boxes:
+            return jnp.zeros(xy.shape[:-1])
+        T, n = scene.TERRAIN, self.hmap.shape[0]
+        ij = jnp.floor((xy[..., ::-1] + T.HALF_SIZE) / T.BOX_WIDTH).astype(jnp.int32)
+        inside = ((ij >= 0) & (ij < n)).all(-1)
+        ij = jnp.clip(ij, 0, n - 1)
+        return jnp.where(inside, self.hmap[ij[..., 0], ij[..., 1]], -T.MAX_HEIGHT)
+
     def leg_crossing(self, d):
         """Shortfall (m) of the knees' and feet's left-right spacing below cfg.leg_gap, in the heading frame."""
         q = d.qpos[:, 3:7]
@@ -298,10 +322,12 @@ class Env:
 
     def _reset(self, s: State, done, key):
         N = self.N
-        k_yaw, k_lag, k_cmd, k_push = jax.random.split(key, 4)
+        k_yaw, k_lag, k_cmd, k_push, k_xy = jax.random.split(key, 5)
         yaw = jax.random.uniform(k_yaw, (N,), minval=-math.pi, maxval=math.pi)
         quat = jnp.stack((jnp.cos(yaw / 2), jnp.zeros(N), jnp.zeros(N), jnp.sin(yaw / 2)), -1)
-        base = jnp.concatenate((jnp.zeros((N, 2)), jnp.full((N, 1), robot.NOMINAL_HEIGHT + 0.05), quat), -1)
+        xy = jax.random.uniform(k_xy, (N, 2), minval=-1.0, maxval=1.0) * self.cfg.spawn_range * self.boxes
+        z = robot.NOMINAL_HEIGHT + 0.05 + scene.TERRAIN.MAX_HEIGHT * self.boxes
+        base = jnp.concatenate((xy, jnp.full((N, 1), z), quat), -1)
         qpos = jnp.concatenate((base, jnp.broadcast_to(jnp.asarray(robot.DEFAULT_Q), (N, robot.J))), -1)
         on, d = done[:, None], s.data
         d = d.replace(
@@ -420,18 +446,24 @@ class Env:
         shape = jnp.sin(math.pi * progress)
         target = c.clearance_height * (shape**2 if c.soft else shape) * moving[:, None]
         foot_z = foot_p[..., 2] - scene.FOOT_OFFSET
-        kernel = jnp.exp(-((foot_z - target) ** 2) / 0.1**2)
+        if self.boxes:  # HCRL stance_relative: from the lowest grounded foot (ankle origin), standing pays 1
+            low = jnp.min(jnp.where(in_c, foot_p[..., 2], jnp.inf), 1)
+            low = jnp.where(jnp.isinf(low), foot_p[..., 2].min(1), low)
+            kernel = jnp.exp(-((foot_p[..., 2] - low[:, None] - target) ** 2) / 0.1**2)
+        else:
+            kernel = jnp.exp(-((foot_z - target) ** 2) / 0.1**2)
         airborne = (~in_c).astype(jnp.float32)
         swing = (kernel * airborne).sum(1) / jnp.clip(airborne.sum(1), 1.0)
         swing = jnp.where(airborne.sum(1) == 0, double, swing)
-        clearance = jnp.where(moving, swing, kernel.mean(1))
+        clearance = jnp.where(moving, swing, 1.0 if self.boxes else kernel.mean(1))
         # contact forces
         fz = d.sensordata[:, :2]
         settled = s.steps + 1 >= SETTLE_STEPS
         impact = (jnp.clip(fz - s.fz_step, 0.0) * (fz > CONTACT_N)).sum(1) / self.bw * settled
         slip = ((1.0 - jnp.exp(-(foot_v[..., :2] ** 2).sum(-1) / 0.1**2)) * in_c).sum(1) * settled
         v_down = jnp.clip(-foot_v[..., 2], 0.0)
-        landing = (v_down**2 * (foot_z < c.landing_height) * ~in_c).sum(1) * settled
+        above = foot_z - self.ground_z(foot_p[..., :2])
+        landing = (v_down**2 * (above < c.landing_height) * ~in_c).sum(1) * settled
         q = d.qpos[:, 7:]
         lo, hi = self.limits[:, 0], self.limits[:, 1]
         over = jnp.clip(lo - q, 0.0) + jnp.clip(q - hi, 0.0)
