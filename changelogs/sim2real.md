@@ -150,4 +150,5 @@ colliders in training (0.30 s/it alone vs ~0.17), `leg_crossing` -20 (knee/foot 
 | Run | Task | Actuator | Result |
 |---|---|---|---|
 | `jsoftS1` (jsoftD settings, `72cae07`) | SoftWalk | default | lin/ang 0.788 / 0.648 (lin just under 0.8; jsoftD 0.824 / 0.668 same calc); MuJoCo --self-collision: upright 35 s, **no robot-robot contact**, min foot spacing 12.6 cm, peak med 1.06 / max 2.02 BW, 171 BW/s, rise 60 ms, err 0.235/0.075. First launches crashed at ~it 30: MJWarp EPA scratch sized by naccdmax (default naconmax) -> cap 8/env |
-| `jslsS1` (jsls6 settings) | SLS | default | queued |
+| `jslsS1` (jsls6 settings, `72cae07`) | SLS | default | MuJoCo --self-collision: model_4500 **7/9** (40 s upright, no free-foot touch, share rms 0.066, calm leg 0.099 / arms 0.078, drift 0.08 m; FAIL early unload [127 steps], lift mean 4.8 / min 0.4 cm), model_6000 6/9 (lift mean 7.8 cm, 3 touch steps); no robot-robot contact, min foot spacing 12-13 cm |
+| `jsoftB1` (jsoftS1 settings on boxes, `848193c`) | SoftWalk, boxes | default | running |
