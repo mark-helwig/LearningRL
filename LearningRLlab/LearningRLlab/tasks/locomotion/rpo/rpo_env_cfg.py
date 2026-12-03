@@ -11,14 +11,13 @@ Two targets are also retuned off the RPO's own geometry rather than carried over
 ``__post_init__``). Everything else -- MDP terms, weights, terrain, physics, PPO -- is the G1 walk's.
 """
 
-from robot_description.robots.roboparty_rpo import RPO_CFG, RPO_FEET_CONTACT, RPO_PACE_CFG, RPO_TERMINATION_CONTACT
+from robot_description.robots.roboparty_rpo import RPO_FEET_CONTACT, RPO_TERMINATION_CONTACT
 from robot_description.robots.roboparty_rpo.joint_groups import NOMINAL_HEIGHT
 
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils.configclass import configclass
 
-from isaaclab_tasks.utils import preset
-
+from LearningRLlab.actuator_presets import rpo_robot_cfg
 from LearningRLlab.tasks.locomotion.g1.g1_env_cfg import LearningRLG1WalkEnvCfg
 
 # Swing-foot target for `feet_clearance`, in world z. The reward reads `body_pos_w` of
@@ -39,11 +38,8 @@ class LearningRLRPOWalkEnvCfg(LearningRLG1WalkEnvCfg):
         # F10: RPO_CFG is the DelayedPDActuatorCfg variant RoboParty tuned and trained against
         # (0-2 physics steps of action delay), not the implicit cfg the G1 walk uses.
         # RPO_IMPLICIT_CFG is the A/B baseline if the explicit PD chatters at this task's dt.
-        # `presets=pace` swaps in the PACE-identified thigh actuators (RPO_PACE_CFG); default is RPO_CFG.
-        self.scene.robot = RPO_CFG.replace(
-            prim_path="{ENV_REGEX_NS}/Robot",
-            actuators=preset(default=RPO_CFG.actuators, pace=RPO_PACE_CFG.actuators),
-        )
+        # `presets=pace` swaps in RPO_PACE_CFG's actuators (LearningRLlab/actuator_presets.py)
+        self.scene.robot = rpo_robot_cfg()
 
         # swap the G1 sensors attached by the parent for the RPO's, with the same settings
         self.scene.g1_feet = None
