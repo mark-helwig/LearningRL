@@ -145,8 +145,9 @@ colliders in training (0.30 s/it alone vs ~0.17), `leg_crossing` -20 (knee/foot 
 | Name | Weight | Function | Implementation |
 |---|---|---|---|
 | `leg_crossing` | -20.0 | sum over knees, feet of max(0, gap - lateral spacing) [m], gap 0.15 / 0.12 | `Env.leg_crossing` |
+| `self_contact` | -2.0 | SELF_PAIRS in contact (MuJoCo contact sensor, net force != 0), mean over the 4 substeps | `Env.physics` cost[2] |
 
 | Run | Task | Actuator | Result |
 |---|---|---|---|
-| `jsoftS1` (jsoftD settings) | SoftWalk | default | running |
-| `jslsS1` (jsls6 settings) | SLS | default | running |
+| `jsoftS1` (jsoftD settings) | SoftWalk | default | queued (first launch: both runs OOM side by side; now sequential) |
+| `jslsS1` (jsls6 settings) | SLS | default | queued |

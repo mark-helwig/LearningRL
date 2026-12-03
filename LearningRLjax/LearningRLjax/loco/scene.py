@@ -72,6 +72,17 @@ def build(actuator: str = "rpo", render: bool = False, self_collision: bool = Tr
             objtype=mujoco.mjtObj.mjOBJ_SITE,
             objname=f"{foot}_sole",
         )
+    force = 1 << int(mujoco.mjtConDataField.mjCONDATA_FORCE)
+    for a, b in SELF_PAIRS if self_collision else ():  # net contact force of the pair, 3 values each
+        spec.add_sensor(
+            name=f"{a}__{b}",
+            type=mujoco.mjtSensor.mjSENS_CONTACT,
+            objtype=mujoco.mjtObj.mjOBJ_GEOM,
+            objname=f"{a}_col",
+            reftype=mujoco.mjtObj.mjOBJ_GEOM,
+            refname=f"{b}_col",
+            intprm=[force, 3, 1],  # reduce 3 = netforce, num 1
+        )
     act = robot.actuator_params(actuator)
     for i, name in enumerate(robot.JOINTS):
         j = spec.joint(name)

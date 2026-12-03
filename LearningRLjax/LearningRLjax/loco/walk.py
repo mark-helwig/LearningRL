@@ -53,6 +53,7 @@ WALK_WEIGHTS = {
     "gain_stiffness": -0.01,
     "touchdown_force": 0.0,
     "leg_crossing": -20.0,
+    "self_contact": -2.0,
 }
 SOFT_WEIGHTS = {**WALK_WEIGHTS, "loading_rate": -2.0, "landing_velocity": -10.0}
 TERMS = tuple(WALK_WEIGHTS)
@@ -138,7 +139,7 @@ def base_frame(qpos, qvel):
 
 class Env:
     TERMS = TERMS
-    METRICS = ("lin_err", "yaw_err", "fz_max", "loading")
+    METRICS = ("lin_err", "yaw_err", "fz_max", "loading", "self_contact")
 
     def metric(self, m, name):
         return m[name].astype(jnp.float32).mean()
@@ -258,8 +259,11 @@ class Env:
                 rise = jnp.clip((fz - fz_prev) / self.bw, 0.0, self.cfg.loading_cap)
                 on = fz > CONTACT_N
                 first_c, first_d = (air > 0) & on, (cont > 0) & ~on
-                # [loading rate, force on each contact's first substep (BW)]
-                cost = cost + jnp.stack((jnp.sum(rise**2), jnp.sum(jnp.where(first_c, fz / self.bw, 0.0))))
+                self_f = d.sensordata[2:].reshape(-1, 3)  # scene.SELF_PAIRS net contact forces
+                touching = jnp.sum(jnp.any(self_f != 0.0, -1)) / scene.DECIMATION
+                # [loading rate, force on each contact's first substep (BW), self-contact pairs (substep mean)]
+                first = jnp.sum(jnp.where(first_c, fz / self.bw, 0.0))
+                cost = cost + jnp.stack((jnp.sum(rise**2), first, touching))
                 lair = jnp.where(first_c, air + dt, lair)
                 lcont = jnp.where(first_d, cont + dt, lcont)
                 air = jnp.where(on, 0.0, air + dt)
@@ -267,7 +271,7 @@ class Env:
                 p = d.xpos[self.feet]
                 return d, fz, cost, air, cont, lair, lcont, p, (p - fp) / dt
 
-            init = (d, fz_prev, jnp.zeros(2, jnp.float32), air, cont, lair, lcont, fp, jnp.zeros_like(fp))
+            init = (d, fz_prev, jnp.zeros(3, jnp.float32), air, cont, lair, lcont, fp, jnp.zeros_like(fp))
             return jax.lax.fori_loop(0, scene.DECIMATION, sub, init)
 
         return jax.vmap(one)(
@@ -447,6 +451,7 @@ class Env:
             "loading_rate": loading_cost[:, 0] * settled,
             "touchdown_force": loading_cost[:, 1] * settled,
             "leg_crossing": self.leg_crossing(d),
+            "self_contact": loading_cost[:, 2],
             "landing_velocity": landing,
             "gain_stiffness": self.gain_scale(s.gcmd)[:, 0].mean(1) / self.cfg.gain_range[1] * self.cfg.gains,
         }, dict(v_yaw=v_yaw, w_z=w_z, g_b=g_b, fz=fz, foot_v=foot_v)
@@ -465,6 +470,7 @@ class Env:
             yaw_err=jnp.abs(s.cmd[:, 2] - x["w_z"]),
             fz_max=x["fz"].max(-1) / self.bw,
             loading=cost[:, 0],
+            self_contact=cost[:, 2],
         )
 
     # ------------------------------------------------------------------ one policy step

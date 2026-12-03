@@ -51,6 +51,7 @@ WEIGHTS = {
     "joint_deviation_waist": -1.0,
     "joint_deviation_legs": -0.2,
     "leg_crossing": -20.0,
+    "self_contact": -2.0,
 }
 
 
@@ -78,7 +79,7 @@ def share_targets(share):
 
 class Env(walk.Env):
     TERMS = tuple(WEIGHTS)
-    METRICS = ("share_err", "free_h", "free_touch", "stance_lost", "free_leg_vel")
+    METRICS = ("share_err", "free_h", "free_touch", "stance_lost", "free_leg_vel", "self_contact")
 
     def __init__(self, cfg: EnvCfg = EnvCfg(), weights: dict | None = None):
         super().__init__(cfg, weights or WEIGHTS)
@@ -191,6 +192,7 @@ class Env(walk.Env):
             "joint_deviation_waist": dev[:, walk.WAIST_IDS].sum(1),
             "joint_deviation_legs": dev[:, walk.LEG_DEV_IDS].sum(1),
             "leg_crossing": self.leg_crossing(d),
+            "self_contact": loading_cost[:, 2],
         }
         lift_l, lift_r = h_t[:, 0] > 0, h_t[:, 1] > 0
         free_h = jnp.where(lift_l, foot_z[:, 0], jnp.where(lift_r, foot_z[:, 1], jnp.nan))
@@ -210,7 +212,7 @@ class Env(walk.Env):
     def _metrics(self, s: State, x: dict, cost) -> dict:
         return dict(
             share_err=x["share_err"], two=x["two"], hold=x["hold"], free_h=x["free_h"], free_touch=x["free_touch"],
-            stance_lost=x["stance_lost"], free_leg_vel=x["free_leg_vel"],
+            stance_lost=x["stance_lost"], free_leg_vel=x["free_leg_vel"], self_contact=cost[:, 2],
         )  # fmt: skip
 
     def metric(self, m, name):
