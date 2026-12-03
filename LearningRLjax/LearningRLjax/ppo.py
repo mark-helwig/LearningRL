@@ -113,8 +113,11 @@ def gae(rewards, values, dones, last_value, gamma, lam):
     return adv, adv + values
 
 
-def update(params, opt, lr, batch: Batch, key, cfg: PPOCfg):
-    """`epochs` passes of `minibatches` minibatches; returns params, opt, lr and mean losses / KL."""
+def update(params, opt, lr, batch: Batch, key, cfg: PPOCfg, mirror=None):
+    """`epochs` passes of `minibatches` minibatches; returns params, opt, lr and mean losses / KL.
+
+    `mirror(batch) -> batch` (rsl_rl's symmetry data augmentation): each minibatch is doubled with its mirror, which
+    keeps the original log-probs, values, returns and advantages; the KL is the original half's."""
     n = batch.obs.shape[0]
     mb = n // cfg.minibatches
 
@@ -135,7 +138,9 @@ def update(params, opt, lr, batch: Batch, key, cfg: PPOCfg):
     def mb_step(carry, idx):
         p, o, lr = carry
         b = jax.tree.map(lambda x: x[idx], batch)
-        (_, (surr, vloss, ent, mean)), g = jax.value_and_grad(loss_fn, has_aux=True)(p, b)
+        b_loss = b if mirror is None else jax.tree.map(lambda x, y: jnp.concatenate((x, y)), b, mirror(b))
+        (_, (surr, vloss, ent, mean)), g = jax.value_and_grad(loss_fn, has_aux=True)(p, b_loss)
+        mean = mean[: b.obs.shape[0]]
         # KL(old || new) of diagonal Gaussians, before the step (rsl_rl's adaptive schedule)
         s_new = jnp.exp(p["log_std"])
         kl = jnp.mean(

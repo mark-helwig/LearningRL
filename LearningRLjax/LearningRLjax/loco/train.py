@@ -70,6 +70,7 @@ def main():
     ap.add_argument("--iterations", type=int, default=3000)
     ap.add_argument("--save_every", type=int, default=500)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--no_mirror", action="store_true", help="disable left/right mirror augmentation")
     ap.add_argument("--set", nargs="*", default=[], help="env.<field>=v w.<term>=v ppo.<field>=v")
     args = ap.parse_args()
 
@@ -130,7 +131,8 @@ def main():
         batch = ppo.Batch(flat(obs), flat(critic), flat(a), flat(logp), flat(mean), flat(v), flat(ret), flat(adv))
         return s, batch, stats, ep.sum(0)
 
-    update = jax.jit(lambda p, o, lr, b, k: ppo.update(p, o, lr, b, k, pcfg))
+    mirror = None if args.no_mirror else env.mirror_fn()
+    update = jax.jit(lambda p, o, lr, b, k: ppo.update(p, o, lr, b, k, pcfg, mirror))
     mlog = os.path.join(run_dir, "metrics.jsonl")
     t_start = time.time()
     for it in range(args.iterations):

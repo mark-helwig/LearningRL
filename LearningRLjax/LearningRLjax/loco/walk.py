@@ -161,6 +161,59 @@ class Env:
         self.u0 = float(np.log(1.0 / lo) / np.log(hi / lo))
         self.raw0 = float(np.log(self.u0 / (1.0 - self.u0)))
 
+    # ------------------------------------------------------------------ left/right mirror (PPO augmentation)
+    def _joint_map(self):
+        M = np.diag([1.0, -1.0, 1.0])
+        names = list(robot.JOINTS)
+        mate = [n.replace("left_", "R_").replace("right_", "left_").replace("R_", "right_") for n in names]
+        ax = [self.m.jnt_axis[self.m.joint(n).id] for n in names]
+        perm = [names.index(x) for x in mate]
+        sign = [float(np.round(-(ax[perm[i]] @ M @ ax[i]))) for i in range(len(names))]
+        return perm, sign
+
+    def _segments(self, kinds):
+        jp, js = self._joint_map()
+        names = [robot.JOINTS[i] for i in GAIN_IDS]
+        mate = [n.replace("left_", "R_").replace("right_", "left_").replace("R_", "right_") for n in names]
+        g = [names.index(x) for x in mate]
+        table = {
+            "ang": ([0, 1, 2], [-1.0, 1.0, -1.0]),
+            "vec": ([0, 1, 2], [1.0, -1.0, 1.0]),
+            "cmd": ([0, 1, 2], [1.0, -1.0, -1.0]),
+            "joints": (jp, js),
+            "gains": (g + [G + i for i in g], [1.0] * 2 * G),
+            "timers": ([2, 3, 0, 1], [1.0] * 4),
+            "stance": ([0, 2, 1, 3], [1.0] * 4),
+            "share": ([0], [-1.0]),
+            "share_state": ([0, 1], [-1.0, 1.0]),
+            "feet": ([1, 0], [1.0, 1.0]),
+        }
+        perm, sign = [], []
+        for k in kinds:
+            if k == "gains" and not self.cfg.gains:
+                continue
+            p_, s_ = table[k]
+            perm += [len(perm) + i for i in p_]
+            sign += s_
+        return np.asarray(perm), np.asarray(sign, np.float32)
+
+    def mirror_kinds(self):
+        """(actor, critic, action) segment kinds, in observation order."""
+        pol = ["ang", "vec", "cmd", "joints", "joints", "joints", "gains"]
+        return pol, ["vec"] + pol + ["timers", "stance"], ["joints", "gains"]
+
+    def mirror_fn(self):
+        """Batch -> its left/right mirror, for ppo.update."""
+        from .. import ppo
+
+        (ap, as_), (cp, cs), (up, us) = (self._segments(k) for k in self.mirror_kinds())
+        assert len(ap) == self.obs_dim and len(cp) == self.critic_dim and len(up) == self.act_dim, "mirror layout"
+        ap, as_, cp, cs, up, us = (jnp.asarray(x) for x in (ap, as_, cp, cs, up, us))
+        return lambda b: ppo.Batch(
+            b.obs[:, ap] * as_, b.critic[:, cp] * cs, b.actions[:, up] * us, b.logp, b.mean[:, up] * us,
+            b.values, b.returns, b.adv,
+        )  # fmt: skip
+
     def last_action_obs(self, a_last):
         """Position raws, then (gains) the gain raws clipped to +-3, as the export's two last_action terms."""
         if not self.cfg.gains:

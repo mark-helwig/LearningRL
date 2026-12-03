@@ -81,6 +81,10 @@ class Env(walk.Env):
         m = self.m
         self.torso_root = m.body("base_link").id
 
+    def mirror_kinds(self):
+        pol = ["ang", "vec", "share", "joints", "joints", "joints", "gains"]
+        return pol, ["vec"] + pol + ["share_state", "feet", "feet"], ["joints", "gains"]
+
     # ------------------------------------------------------------------ the weight-share command
     def _segment(self, share, key):
         c = self.cfg
