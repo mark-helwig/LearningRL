@@ -63,6 +63,42 @@ def write_onnx(layers, out_dir):
     assert np.allclose(got, mlp(layers, obs), atol=1e-4), "ONNX export does not match the policy"
 
 
+def add_gain_term(c, env_cfg):
+    """The learned-gain action (LearningRLsim `JointImpedanceAction`) and its clipped last-action observation."""
+    from .walk import GAIN_IDS, G
+
+    lo, hi = env_cfg["gain_range"]
+    u0 = float(np.log(1.0 / lo) / np.log(hi / lo))
+    names = [robot.JOINTS[i] for i in GAIN_IDS]
+    J = robot.J
+    c["actions"]["terms"].append(
+        {
+            "name": "JointImpedanceAction",
+            "type": "JointImpedanceAction",
+            "dim": 2 * G,
+            "slice": [J, J + 2 * G],
+            "joint_names": names,
+            "kp_range": [[lo * float(robot.KP[i]), hi * float(robot.KP[i])] for i in GAIN_IDS],
+            "kd_range": [[lo * float(robot.KD[i]), hi * float(robot.KD[i])] for i in GAIN_IDS],
+            "gain_map": "log",
+            "squash": "sigmoid",
+            "command_filter": float(env_cfg["gain_alpha"]),
+            "reset_command": u0,
+        }
+    )
+    c["actions"]["total_dim"] = J + 2 * G
+    obs = c["observations"]
+    last = next(t for t in obs["terms"] if t["func"] == "last_action")
+    last["params"] = {"action_name": "JointPositionAction"}
+    end = obs["total_dim"]
+    assert last["slice"][1] == end, "last_action must be the final observation term"
+    obs["terms"].append(
+        {"name": "last_gain_action", "func": "last_action", "dim": 2 * G, "slice": [end, end + 2 * G], "scale": 1.0,
+         "clip": [-3.0, 3.0], "params": {"action_name": "JointImpedanceAction"}}
+    )  # fmt: skip
+    obs["total_dim"] = end + 2 * G
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run_dir")
@@ -90,6 +126,8 @@ def main():
     act = robot.actuator_params(cfg["env"]["actuator"])
     c["actuators"]["armature"] = [float(x) for x in act["armature"]]
     c["actuators"]["friction"] = [float(x) for x in act["friction"]]
+    if cfg["env"].get("gains"):
+        add_gain_term(c, cfg["env"])
     c["task"] = f"LearningRLjax/{cfg['task']} ({cfg['env']['actuator']})"
     c["run"] = {"name": os.path.basename(run_dir), "wandb_id": None, "checkpoint": a.checkpoint}
     with open(os.path.join(out, "config.yaml"), "w") as f:

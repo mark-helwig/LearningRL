@@ -140,6 +140,7 @@ class ActionTermCfg:
     scale: np.ndarray | None
     offset: np.ndarray | None
     clip: np.ndarray | None  # (dim, 2), on the PROCESSED value
+    raw: dict[str, Any] | None = None  # the whole entry, for term-specific fields
 
     @staticmethod
     def from_dict(data: dict[str, Any], where: str) -> ActionTermCfg:
@@ -166,6 +167,7 @@ class ActionTermCfg:
             scale=_scale_array(data.get("scale"), dim, where),
             offset=_scale_array(data.get("offset"), dim, where),
             clip=clip,
+            raw=dict(data),
         )
 
 
@@ -425,7 +427,8 @@ def _validate(cfg: RunConfig) -> None:
             raise RunConfigError(
                 f"{where}: action term '{term.name}' names joint(s) {unknown} that are not in joint_order."
             )
-        if term.joint_names and len(term.joint_names) != term.dim:
+        per_joint = 2 if term.type == "JointImpedanceAction" else 1  # Kp and Kd per joint
+        if term.joint_names and per_joint * len(term.joint_names) != term.dim:
             raise RunConfigError(
                 f"{where}: action term '{term.name}' has dim={term.dim} but {len(term.joint_names)} joint_names."
             )

@@ -95,7 +95,10 @@ def main():
 
     key = jax.random.PRNGKey(args.seed)
     key, k_init, k_env = jax.random.split(key, 3)
-    params = ppo.init_params(k_init, pcfg, env.obs_dim, env.critic_dim, 23)
+    params = ppo.init_params(k_init, pcfg, env.obs_dim, env.critic_dim, env.act_dim)
+    if env.act_dim > 23:  # gain head: mean at the nominal gains, its own exploration std
+        params["actor"][-1]["b"] = params["actor"][-1]["b"].at[23:].set(env.raw0)
+        params["log_std"] = params["log_std"].at[23:].set(np.log(ecfg.gain_init_std))
     opt, lr = ppo.adam_init(params), jnp.asarray(pcfg.lr, jnp.float32)
     s = env.init(k_env)
     T, N = pcfg.steps_per_env, ecfg.num_envs

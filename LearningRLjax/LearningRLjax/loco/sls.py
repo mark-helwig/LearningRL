@@ -77,7 +77,7 @@ class Env(walk.Env):
 
     def __init__(self, cfg: EnvCfg = EnvCfg(), weights: dict | None = None):
         super().__init__(cfg, weights or WEIGHTS)
-        self.obs_dim, self.critic_dim = 76, 76 + 3 + 2 + 2 + 2
+        self.obs_dim, self.critic_dim = 76 + self.gain_obs, 76 + self.gain_obs + 3 + 2 + 2 + 2
         m = self.m
         self.torso_root = m.body("base_link").id
 
@@ -120,12 +120,12 @@ class Env(walk.Env):
         share = s.cmd[:, :1]
         actor = jnp.concatenate(
             (u(ks[0], w_b, 0.2) * 0.2, u(ks[1], g_b, 0.05), share, u(ks[2], jp, 0.01), u(ks[3], jv, 1.5) * 0.05,
-             s.a_last), -1,
+             self.last_action_obs(s.a_last)), -1,
         )  # fmt: skip
         feet_z = s.foot_p[..., 2]
         critic = jnp.concatenate(
-            (v_b, w_b * 0.2, g_b, share, jp, jv * 0.05, s.a_last, jnp.stack((s.cmd[:, 1], s.cmd_left), 1),
-             s.fz_step / 330.0, feet_z), -1,
+            (v_b, w_b * 0.2, g_b, share, jp, jv * 0.05, self.last_action_obs(s.a_last),
+             jnp.stack((s.cmd[:, 1], s.cmd_left), 1), s.fz_step / 330.0, feet_z), -1,
         )  # fmt: skip
         return s._replace(obs=actor, critic=critic)
 
@@ -170,7 +170,7 @@ class Env(walk.Env):
             "arm_vel": (jv[:, walk.ARM_IDS] ** 2).sum(1) * load_share,
             "foot_slip": ((1.0 - jnp.exp(-(foot_v[..., :2] ** 2).sum(-1) / 0.1**2)) * in_c).sum(1) * settled,
             "ang_vel_xy": (w_b[:, :2] ** 2).sum(1),
-            "action_rate": ((a - s.a_last) ** 2).sum(1),
+            "action_rate": ((a[:, : robot.J] - s.a_last[:, : robot.J]) ** 2).sum(1),
             "joint_vel": (jv**2).sum(1),
             "joint_acc": (d.qacc[:, 6:] ** 2).sum(1),
             "joint_torques": (d.ctrl**2).sum(1),

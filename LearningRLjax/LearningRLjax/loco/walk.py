@@ -31,6 +31,8 @@ SETTLE_STEPS = 10
 
 ARM_IDS = np.asarray([i for i, n in enumerate(robot.JOINTS) if "_arm_" in n or "_elbow_" in n])
 WAIST_IDS = np.asarray([robot.JOINTS.index("torso_joint")])
+GAIN_IDS = np.asarray([i for i, n in enumerate(robot.JOINTS) if any(k in n for k in ("thigh", "knee", "ankle"))])
+G = len(GAIN_IDS)
 LEG_DEV_IDS = np.asarray([i for i, n in enumerate(robot.JOINTS) if "thigh_roll" in n or "thigh_yaw" in n])
 
 WALK_WEIGHTS = {
@@ -48,6 +50,7 @@ WALK_WEIGHTS = {
     "joint_deviation_legs": -0.2,
     "loading_rate": 0.0,
     "landing_velocity": 0.0,
+    "gain_stiffness": -0.01,
 }
 SOFT_WEIGHTS = {**WALK_WEIGHTS, "loading_rate": -2.0, "landing_velocity": -10.0}
 TERMS = tuple(WALK_WEIGHTS)
@@ -64,6 +67,10 @@ class EnvCfg:
     push_vel: float = 0.5
     push_interval: tuple = (5.0, 5.0)  # s, uniform per push
     gain_dr: float = 0.0  # Kp/Kd x U(1 - gain_dr, 1 + gain_dr) per env and joint, at startup
+    gains: bool = False  # learned leg Kp/Kd (HCRL FreeGains L+G): sigmoid -> lag -> log map
+    gain_range: tuple = (0.125, 2.0)  # x nominal; nominal sits at u = ln 8 / ln 16 = 0.75
+    gain_alpha: float = 0.3  # first-order lag per policy step
+    gain_init_std: float = 0.4
     cmd_range: float = 1.0
     standing_frac: float = 0.1
     resample_s: float = 10.0
@@ -93,6 +100,7 @@ class State(NamedTuple):
     steps: jax.Array
     ep_sums: jax.Array
     key: jax.Array
+    gcmd: jax.Array  # (N, 2G) lagged gain command u in [0, 1]: [Kp of GAIN_IDS, Kd of GAIN_IDS]
 
 
 class Info(NamedTuple):
@@ -146,7 +154,23 @@ class Env:
         self.group = jnp.asarray(robot.GROUP_OF)
         self.mx = mjx.put_model(m, impl="warp")
         self.dx = mjx.make_data(m, impl="warp", naconmax=N * c.nconmax, njmax=c.njmax)
-        self.obs_dim, self.critic_dim = 78, 78 + 3 + 4 + 4
+        self.act_dim = robot.J + (2 * G if c.gains else 0)
+        self.gain_obs = 2 * G if c.gains else 0
+        self.obs_dim, self.critic_dim = 78 + self.gain_obs, 78 + self.gain_obs + 3 + 4 + 4
+        lo, hi = c.gain_range
+        self.u0 = float(np.log(1.0 / lo) / np.log(hi / lo))
+        self.raw0 = float(np.log(self.u0 / (1.0 - self.u0)))
+
+    def last_action_obs(self, a_last):
+        """Position raws, then (gains) the gain raws clipped to +-3, as the export's two last_action terms."""
+        if not self.cfg.gains:
+            return a_last
+        return jnp.concatenate((a_last[:, : robot.J], jnp.clip(a_last[:, robot.J :], -3.0, 3.0)), -1)
+
+    def gain_scale(self, gcmd):
+        """(N, 2, G) Kp, Kd multipliers of the nominal gains."""
+        lo, hi = self.cfg.gain_range
+        return (lo * (hi / lo) ** gcmd).reshape(self.N, 2, G)
 
     # ------------------------------------------------------------------ physics: 4 delayed-PD substeps
     def physics(self, s: State, target):
@@ -216,7 +240,8 @@ class Env:
         w = lambda new, old: jnp.where(on if old.ndim == 2 else done, new, old)  # noqa: E731
         return s._replace(
             data=d,
-            a_last=jnp.where(on, 0.0, s.a_last),
+            a_last=jnp.where(on, jnp.zeros_like(s.a_last).at[:, robot.J :].set(self.raw0), s.a_last),
+            gcmd=jnp.where(on, self.u0, s.gcmd),
             target_prev=jnp.where(on, jnp.asarray(robot.DEFAULT_Q), s.target_prev),
             lag=jnp.where(on, lag, s.lag),
             push_left=jnp.where(done, self._push_interval(k_push), s.push_left),
@@ -246,9 +271,9 @@ class Env:
         data = jax.vmap(lambda q: self.dx.replace(qpos=q))(jnp.zeros((N, self.m.nq), jnp.float32))
         z = lambda *shape: jnp.zeros((N, *shape))  # noqa: E731
         s = State(
-            data, z(self.obs_dim), z(self.critic_dim), z(J), z(J), jnp.zeros((N, J), jnp.int32), self._gains(key),
-            z(3), z(), z(), z(2), z(2), z(2), z(2), z(2), z(2), z(2, 3), jnp.zeros((N,), jnp.int32),
-            z(len(self.TERMS)), key,
+            data, z(self.obs_dim), z(self.critic_dim), z(self.act_dim), z(J), jnp.zeros((N, J), jnp.int32),
+            self._gains(key), z(3), z(), z(), z(2), z(2), z(2), z(2), z(2), z(2), z(2, 3), jnp.zeros((N,), jnp.int32),
+            z(len(self.TERMS)), key, z(2 * G),
         )  # fmt: skip
         s = self._reset(s, jnp.ones((N,), bool), k_reset)
         return self._observe(s, key)
@@ -272,13 +297,15 @@ class Env:
                 s.cmd,
                 u(ks[2], jp, 0.01),
                 u(ks[3], jv, 1.5) * 0.05,
-                s.a_last,
+                self.last_action_obs(s.a_last),
             ),
             -1,
         )
         stance = jax.nn.one_hot((s.contact[:, 0] > 0) + 2 * (s.contact[:, 1] > 0), 4)
         timers = jnp.stack((s.air, s.contact), -1).reshape(self.N, 4)  # [L air, L contact, R air, R contact]
-        critic = jnp.concatenate((v_b, w_b * 0.2, g_b, s.cmd, jp, jv * 0.05, s.a_last, timers, stance), -1)
+        critic = jnp.concatenate(
+            (v_b, w_b * 0.2, g_b, s.cmd, jp, jv * 0.05, self.last_action_obs(s.a_last), timers, stance), -1
+        )
         return s._replace(obs=actor, critic=critic)
 
     # ------------------------------------------------------------------ rewards
@@ -342,12 +369,13 @@ class Env:
             "foot_impact": impact,
             "foot_slip": slip,
             "joint_limits": (over / (hi - lo)).sum(1),
-            "action_rate": ((a - s.a_last) ** 2).sum(1),
+            "action_rate": ((a[:, : robot.J] - s.a_last[:, : robot.J]) ** 2).sum(1),
             "joint_deviation_arms": dev[:, ARM_IDS].sum(1),
             "joint_deviation_waist": dev[:, WAIST_IDS].sum(1),
             "joint_deviation_legs": dev[:, LEG_DEV_IDS].sum(1),
             "loading_rate": loading_cost * settled,
             "landing_velocity": landing,
+            "gain_stiffness": self.gain_scale(s.gcmd)[:, 0].mean(1) / self.cfg.gain_range[1] * self.cfg.gains,
         }, dict(v_yaw=v_yaw, w_z=w_z, g_b=g_b, fz=fz, foot_v=foot_v)
 
     def _update_cmd(self, s: State, key) -> dict:
@@ -371,11 +399,15 @@ class Env:
         c = self.cfg
         key, k_reset, k_obs, k_cmd, k_push = jax.random.split(s.key, 5)
         a = action.astype(jnp.float32)
-        target = jnp.asarray(robot.DEFAULT_Q) + ACTION_SCALE * jnp.clip(a, -ACTION_CLIP, ACTION_CLIP)
-        out = self.physics(s, target)
+        target = jnp.asarray(robot.DEFAULT_Q) + ACTION_SCALE * jnp.clip(a[:, : robot.J], -ACTION_CLIP, ACTION_CLIP)
+        gcmd, gain = s.gcmd, s.gain
+        if c.gains:
+            gcmd = c.gain_alpha * jax.nn.sigmoid(a[:, robot.J :]) + (1.0 - c.gain_alpha) * s.gcmd
+            gain = gain.at[:, :, GAIN_IDS].multiply(self.gain_scale(gcmd))
+        out = self.physics(s._replace(gain=gain), target)
         d, fz_sub, cost, air, cont, lair, lcont, foot_p, foot_v = out
         steps = s.steps + 1
-        terms, x = self.reward_terms(s._replace(steps=s.steps), d, a, out, cost)
+        terms, x = self.reward_terms(s._replace(gcmd=gcmd), d, a, out, cost)
         tilt = jnp.arccos(jnp.clip(-x["g_b"][:, 2], -1.0, 1.0))
         diverged = ~(jnp.isfinite(d.qpos).all(-1) & jnp.isfinite(d.qvel).all(-1)) | (jnp.abs(d.qvel) > DIVERGED).any(-1)
         fallen = (d.xpos[:, self.low_bodies, 2] < 0.1).any(-1) | (d.qpos[:, 2] < 0.35)
@@ -394,7 +426,7 @@ class Env:
         push_left = jnp.where(push, self._push_interval(k_cmd), push_left)
         m = dict(**self._metrics(s, x, cost), steps=steps, ep_sums=s.ep_sums + parts, diverged=diverged)
         s1 = s._replace(**cmd_upd)._replace(
-            data=d, a_last=a, target_prev=target, push_left=push_left, air=air,
+            data=d, a_last=a, gcmd=gcmd, target_prev=target, push_left=push_left, air=air,
             contact=cont, last_air=lair, last_contact=lcont, fz_step=x["fz"], fz_sub=fz_sub, foot_p=foot_p,
             steps=steps, ep_sums=s.ep_sums + parts, key=key,
         )  # fmt: skip

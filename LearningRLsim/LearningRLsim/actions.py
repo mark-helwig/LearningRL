@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from LearningRLsim.registry import ACTIONS, action
-from LearningRLsim.runconfig import ActionTermCfg, RunConfig
+from LearningRLsim.runconfig import ActionTermCfg, RunConfig, RunConfigError
 
 
 @dataclass
@@ -100,6 +100,43 @@ class JointPositionAction(ActionTerm):
 
     def apply(self, command: ActuatorCommand) -> None:
         command.joint_pos_target[self.joint_ids] = self._processed
+
+
+@action("JointImpedanceAction")
+class JointImpedanceAction(ActionTerm):
+    """Learned PD gains (LearningRLjax.loco's `env.gains`): the term's raw slice is ``[Kp raws, Kd raws]`` over
+    ``joint_names``. Per policy step ``u = sigmoid(raw)``, ``c <- alpha u + (1 - alpha) c`` (reset to
+    ``reset_command``), and each gain is ``lo * (hi / lo) ** c`` within its ``kp_range`` / ``kd_range`` row.
+    Commands no position; pair it with a JointPositionAction."""
+
+    def __init__(self, cfg: ActionTermCfg, run: RunConfig) -> None:
+        super().__init__(cfg, run)
+        r = cfg.raw or {}
+        n = len(cfg.joint_names)
+        if cfg.dim != 2 * n or r.get("gain_map") != "log" or r.get("squash") != "sigmoid":
+            raise RunConfigError(f"action term '{cfg.name}': expected dim 2 x joints, gain_map log, squash sigmoid")
+        self._kp = np.asarray(r["kp_range"], dtype=float).reshape(n, 2)
+        self._kd = np.asarray(r["kd_range"], dtype=float).reshape(n, 2)
+        self._alpha = float(r["command_filter"])
+        self._u0 = float(r["reset_command"])
+        self.reset()
+
+    def reset(self) -> None:
+        self._c = np.full(self.cfg.dim, self._u0)
+
+    @property
+    def reset_action(self) -> np.ndarray:
+        return np.full(self.cfg.dim, np.log(self._u0 / (1.0 - self._u0)))
+
+    def process(self, raw: np.ndarray) -> None:
+        u = 1.0 / (1.0 + np.exp(-raw))
+        self._c = self._alpha * u + (1.0 - self._alpha) * self._c
+
+    def apply(self, command: ActuatorCommand) -> None:
+        n = len(self.joint_ids)
+        kp, kd = self._c[:n], self._c[n:]
+        command.stiffness[self.joint_ids] = self._kp[:, 0] * (self._kp[:, 1] / self._kp[:, 0]) ** kp
+        command.damping[self.joint_ids] = self._kd[:, 0] * (self._kd[:, 1] / self._kd[:, 0]) ** kd
 
 
 def build(run: RunConfig) -> list[ActionTerm]:
