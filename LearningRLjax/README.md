@@ -22,6 +22,9 @@ The policy is the actor mean: four dense layers `W0, b0 ... W3, b3` with ELU bet
 observation of `task.observations` to 23 actions. Joint targets are `task.DEFAULT_Q + 0.25 * clip(a, -10, 10)`. Results
 are in `CHANGELOG.md`.
 
+`python -m LearningRLjax.export <run_dir> --checkpoint LearningRLjax/policies/rpo_wipe.npz --out <dir>` writes it as
+`policy.onnx` + `policy.onnx.data` + `config.yaml`.
+
 To run it in your own MuJoCo harness, follow `play.Player`, which implements the observation, the PD control and the
 50 Hz / 5 ms timing in about 100 lines of numpy.
 
@@ -70,5 +73,6 @@ the current waypoint (red), the pad's pressing trail (green) and a force gauge m
 | `ppo.py` | rsl_rl's PPO: clipped surrogate and value loss, GAE, adaptive KL learning rate, time-out bootstrap |
 | `train.py` | Training loop: the rollout is a `lax.scan` over env steps, compiled once |
 | `play.py` | CPU MuJoCo playback, metrics, video; `--export` writes a checkpoint's actor as an `.npz` |
+| `export.py` | A checkpoint as LearningRLlab's export layout: `policy.onnx` + `policy.onnx.data` + `config.yaml` (obs layout, action map, PD, scene, path) |
 | `evaluate.py` | Batches of spec episodes on Warp, with observation noise; `--grid` sweeps table height x pad stiffness x friction |
 | `CHANGELOG.md` | The task as built (vs the spec) and every training run |

@@ -25,3 +25,4 @@ nvidia-cuda-cccl-cu12==12.9.27
 pyyaml  # robot_description.paths
 imageio==2.37.0
 imageio-ffmpeg==0.6.0
+onnx==1.17.0  # export.py (policy.onnx + policy.onnx.data, the LearningRLlab export format)
