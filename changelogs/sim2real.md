@@ -115,4 +115,13 @@ Not ported (judge has none / later): self_collision, friction and torso-mass ran
 | `jwalk0` (`ee1afcf`, JAX, 3000 it, 17 min) | Walk-v1 | default | Isaac-style lin/ang 0.863 / 0.72 (it 1000: 0.849 / 0.618); MuJoCo it 1000: upright, err 0.21/0.10, peak med 2.88 / max 7.64 BW, 528 BW/s |
 | `jsoft1` (JAX, v1 weights) | SoftWalk | default | it 3000: lin/ang 0.702 / 0.583 (FAIL lin); MuJoCo peak 1.20 / 2.13 BW, 120 BW/s, rise 35 ms, err 0.34/0.12; touchdown 0.04-0.12 m/s but first 5 ms step still 0.7 BW |
 | `jsoftB` (JAX, clearance 0.10) | SoftWalk | default | killed ~900 it: 4.6 s episodes |
+| `jsoftA` (JAX, loading -1, landing -5) | SoftWalk | default | it 3000: lin/ang **0.836 / 0.697 PASS**; MuJoCo peak 1.24 / 1.89 BW, 139 BW/s, rise 60 ms, err 0.22/0.09; lands 0.26-0.47 m/s, first 5 ms 0.6-0.9 BW |
+| `jsoftG` (JAX, A + learned gains, no std cap) | SoftWalk | default | lin 0.617 FAIL; gain std drifted to 31 (sigmoid-saturated noise is free) -> std cap `3b556bf` |
+| `jsoftA2` (A + mirror, `f85d4a5`) | SoftWalk | default | **lin/ang 0.841 / 0.684 PASS**; MuJoCo peak med 1.06 / max 2.27 BW, 142 BW/s, rise 45 ms, err 0.24/0.07 -- current best |
+| `jsoftG2` (A2 + gains + std cap) | SoftWalk | default | lin 0.789 / ang 0.762 (lin just FAILS); peak 1.17 / 2.24 BW, 159 BW/s, rise 95 ms: gains buy nothing (as HCRL G1) |
+| `jsls1` / `jsls2` (mirror; jsls2 support_contact -2) | SLS | default | killed ~2000 / ~3600 it: never lift (free foot down in ~100% of holds), ep ~10 s. At share 0.8 the CoM is over the left foot yet it loads only ~70% (CoP at the sole edge, right foot pressed); load_share's 0.1-std kernel pays ~0 at that error |
+| `jsls3` (single_support 1.5, com_std 0.05) | SLS | default | killed 1500 it: same as jsls2 |
+| `jsls4` (share_std 0.25 + single_support 1.5 + com_std 0.05, `72e0a9e`) | SLS | default | running |
+| `jsls5` (share_std 0.25) | SLS | default | running |
+| `jsoftC` (loading -1, landing -10) / `jsoftD` (A2 + double stance 0.15 s, `b54fbf1`) | SoftWalk | default | running |
 | `jsls0` (JAX, no mirror) | SLS | default | killed ~3000 it: hops on every commanded lift (all falls at |share| >= 0.8), MuJoCo 2/9, fell 6.6 s |
