@@ -6,8 +6,8 @@ parameters with CMA-ES until the sim trajectory matches the real one. Here it is
 Isaac Lab 3.0 / Newton, so the fitted numbers mean the same thing in the walk task.
 
 Fitted per motor: **armature** (reflected rotor inertia), **Coulomb friction**, **viscous
-damping**, **delay** (physics steps of 5 ms). The result goes to all six thigh joints
-(`yaw/roll/pitch`, both legs) via `RPO_PACE_CFG`.
+damping**, **delay** (physics steps of 5 ms). The result goes to every DM-J10010L joint
+(thighs, knees, torso: `pace_fit.JOINT_EXPR`) via `RPO_PACE_CFG`; ankles and arms keep `RPO_CFG`'s.
 
 ## 1. Recording the chirp (bench)
 
@@ -81,7 +81,6 @@ Search bounds are `fit.py` flags (`--armature LO HI`, `--friction`, `--viscous_d
   Coulomb friction dominates (visible stick-slip); armature, viscous damping and delay move the
   cost by only a few % across their plausible range. Faster/larger chirps would pin them better.
 - The bench delay includes the USB-CAN adapter's latency, which the robot's bus does not share.
-- Knee and torso use the same motor but keep `RPO_CFG`'s model; add their patterns to
-  `pace_fit.JOINT_EXPR` to extend the fit to them.
+- Knees and torso get the thigh bench's fit unrefit: same motor, but their own load/transmission is untested.
 - `sim2sim`: `export.py` writes the fitted armature/friction to `config.yaml`; LearningRLsim does
   not model the delay or viscous damping.

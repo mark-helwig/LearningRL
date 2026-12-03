@@ -64,7 +64,7 @@ Actuator variants, in the order you should reach for them:
 - `RPO_IMPLICIT_CFG` -- `ImplicitActuatorCfg`, solver-side PD, no delay. The
   cheap and unconditionally stable fallback, and what `unitree_g1` uses as its
   own default.
-- `RPO_PACE_CFG` -- `RPO_CFG` with the six thigh joints on `PaceDelayedPDActuatorCfg`,
+- `RPO_PACE_CFG` -- `RPO_CFG` with thighs, knees and torso on `PaceDelayedPDActuatorCfg`,
   carrying the bench-identified DM-J10010L parameters from `pace_fit.py`.
 """
 
@@ -170,22 +170,23 @@ it."""
 
 
 def _build_pace_actuators() -> dict[str, ActuatorBaseCfg]:
-    """`RPO_CFG`'s groups with `pace_fit.JOINT_EXPR` split out of `legs` into a `thigh` group."""
-    thigh = pace_fit.JOINT_EXPR
+    """`RPO_CFG`'s groups, `pace_fit.JOINT_EXPR` moved to a `pace` group (empty groups dropped)."""
+    pace = pace_fit.JOINT_EXPR
     groups = {
-        name: tuple(p for p in pats if p not in thigh) for name, pats in jg.ACTUATOR_GROUPS.items()
+        name: tuple(p for p in pats if p not in pace) for name, pats in jg.ACTUATOR_GROUPS.items()
     }
+    groups = {name: pats for name, pats in groups.items() if pats}
     actuators = _build_actuators(
         DelayedPDActuatorCfg, groups, min_delay=jg.MIN_DELAY, max_delay=jg.MAX_DELAY
     )
-    actuators["thigh"] = PaceDelayedPDActuatorCfg(
-        joint_names_expr=list(thigh),
-        effort_limit=_group_dict(thigh, jg.EFFORT_LIMIT),
-        effort_limit_sim=_group_dict(thigh, jg.EFFORT_LIMIT),
-        velocity_limit=_group_dict(thigh, jg.VELOCITY_LIMIT),
-        velocity_limit_sim=_group_dict(thigh, jg.VELOCITY_LIMIT),
-        stiffness=_group_dict(thigh, jg.STIFFNESS),
-        damping=_group_dict(thigh, jg.DAMPING),
+    actuators["pace"] = PaceDelayedPDActuatorCfg(
+        joint_names_expr=list(pace),
+        effort_limit=_group_dict(pace, jg.EFFORT_LIMIT),
+        effort_limit_sim=_group_dict(pace, jg.EFFORT_LIMIT),
+        velocity_limit=_group_dict(pace, jg.VELOCITY_LIMIT),
+        velocity_limit_sim=_group_dict(pace, jg.VELOCITY_LIMIT),
+        stiffness=_group_dict(pace, jg.STIFFNESS),
+        damping=_group_dict(pace, jg.DAMPING),
         armature=pace_fit.ARMATURE,
         friction=pace_fit.FRICTION,
         viscous_damping=pace_fit.VISCOUS_DAMPING,
@@ -205,7 +206,6 @@ RPO_PACE_CFG = ArticulationCfg(
     soft_joint_pos_limit_factor=0.90,
     actuators=_build_pace_actuators(),
 )
-"""`RPO_CFG` with PACE-identified thigh actuators (`pace_fit.py`).
+"""`RPO_CFG` with the DM-J10010L joints (thighs, knees, torso) on PACE actuators (`pace_fit.py`).
 
-Until `pace_fit.FITTED` is True this is `RPO_CFG`'s model, except that the thigh group draws its
-random delay independently of knee/torso. Knee and torso share the motor but keep `RPO_CFG`'s."""
+Ankles and arms (the 27 N*m motor class) keep `RPO_CFG`'s model."""

@@ -5,7 +5,7 @@ torch only (no Isaac Lab), so it runs on the host too::
     python export_fit.py logs/pace/rpo_thigh_bench/<run>/result.pt [--dry-run]
 
 ``RPO_PACE_CFG`` (and so any RPO task run with ``presets=pace``) then applies the fitted armature,
-friction, viscous damping and delay to all six thigh joints. Encoder bias is reported, not exported.
+friction, viscous damping and delay to the thigh, knee and torso joints. Encoder bias is reported, not exported.
 """
 
 import argparse

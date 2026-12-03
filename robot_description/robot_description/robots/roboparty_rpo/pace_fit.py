@@ -1,4 +1,4 @@
-"""PACE-identified DM-J10010L parameters, applied to every RPO thigh joint by `RPO_PACE_CFG`.
+"""PACE-identified DM-J10010L parameters, applied by `RPO_PACE_CFG` to every joint on that motor.
 
 Isaac-Lab-free, like `joint_groups.py`. Rewritten by
 `LearningRLlab/scripts/pace/export_fit.py` from a thigh-bench fit; edit by hand only to revert.
@@ -15,6 +15,8 @@ JOINT_EXPR: tuple[str, ...] = (
     ".*_thigh_yaw_joint",
     ".*_thigh_roll_joint",
     ".*_thigh_pitch_joint",
+    ".*_knee_joint",
+    "torso_joint",
 )
 
 ARMATURE: float = 0.0917251  # kg*m^2, reflected rotor inertia
