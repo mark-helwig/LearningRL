@@ -61,7 +61,7 @@ bash hcrl.sh run python source/LearningRLlab/scripts/pace/plot_fit.py logs/pace/
 bash hcrl.sh run python source/LearningRLlab/scripts/pace/export_fit.py logs/pace/rpo_thigh_bench/<run>/result.pt
 #   -> rewrites robot_description/.../roboparty_rpo/pace_fit.py (FITTED = True)
 
-bash hcrl.sh train --task LearningRL-RPO-Walk-PACE-v0     # A/B against LearningRL-RPO-Walk-v0
+bash hcrl.sh train --task LearningRL-RPO-Walk-v0 presets=pace   # A/B against the same task without it
 ```
 
 Don't add `--headless`: in Isaac Lab 3.0 it is deprecated and, combined with `--viz kit`, fails

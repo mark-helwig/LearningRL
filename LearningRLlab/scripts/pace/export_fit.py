@@ -4,7 +4,7 @@ torch only (no Isaac Lab), so it runs on the host too::
 
     python export_fit.py logs/pace/rpo_thigh_bench/<run>/result.pt [--dry-run]
 
-``RPO_PACE_CFG`` (and so ``LearningRL-RPO-Walk-PACE-v0``) then applies the fitted armature,
+``RPO_PACE_CFG`` (and so any RPO task run with ``presets=pace``) then applies the fitted armature,
 friction, viscous damping and delay to all six thigh joints. Encoder bias is reported, not exported.
 """
 
@@ -87,7 +87,7 @@ def main() -> int:
         print(src)
         return 0
     args.pace_fit.write_text(src)
-    print(f"[export] wrote {args.pace_fit}; train LearningRL-RPO-Walk-PACE-v0 to use it")
+    print(f"[export] wrote {args.pace_fit}; train with presets=pace to use it")
     return 0
 
 

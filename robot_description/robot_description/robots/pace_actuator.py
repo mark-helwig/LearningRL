@@ -14,7 +14,7 @@ from collections.abc import Sequence
 
 import torch
 from isaaclab.actuators import DelayedPDActuator, DelayedPDActuatorCfg
-from isaaclab.utils import configclass
+from isaaclab.utils.configclass import configclass
 from isaaclab.utils.types import ArticulationActions
 
 

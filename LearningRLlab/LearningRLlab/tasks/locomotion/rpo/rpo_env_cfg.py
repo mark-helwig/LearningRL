@@ -17,6 +17,8 @@ from robot_description.robots.roboparty_rpo.joint_groups import NOMINAL_HEIGHT
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils.configclass import configclass
 
+from isaaclab_tasks.utils import preset
+
 from LearningRLlab.tasks.locomotion.g1.g1_env_cfg import LearningRLG1WalkEnvCfg
 
 # Swing-foot target for `feet_clearance`, in world z. The reward reads `body_pos_w` of
@@ -37,7 +39,11 @@ class LearningRLRPOWalkEnvCfg(LearningRLG1WalkEnvCfg):
         # F10: RPO_CFG is the DelayedPDActuatorCfg variant RoboParty tuned and trained against
         # (0-2 physics steps of action delay), not the implicit cfg the G1 walk uses.
         # RPO_IMPLICIT_CFG is the A/B baseline if the explicit PD chatters at this task's dt.
-        self.scene.robot = RPO_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        # `presets=pace` swaps in the PACE-identified thigh actuators (RPO_PACE_CFG); default is RPO_CFG.
+        self.scene.robot = RPO_CFG.replace(
+            prim_path="{ENV_REGEX_NS}/Robot",
+            actuators=preset(default=RPO_CFG.actuators, pace=RPO_PACE_CFG.actuators),
+        )
 
         # swap the G1 sensors attached by the parent for the RPO's, with the same settings
         self.scene.g1_feet = None
@@ -85,31 +91,6 @@ class LearningRLRPOWalkEnvCfg(LearningRLG1WalkEnvCfg):
 @configclass
 class LearningRLRPOWalkEnvCfg_PLAY(LearningRLRPOWalkEnvCfg):
     """Playback variant of ``LearningRLRPOWalkEnvCfg``, per the ``-PLAY`` rule in ``CLAUDE.md``."""
-
-    def __post_init__(self) -> None:
-        super().__post_init__()
-
-        self.scene.num_envs = 100
-        self.viewer.origin_type = "asset_root"
-        self.viewer.asset_name = "robot"
-        self.viewer.env_index = 0
-
-        self.observations.policy.enable_corruption = False
-
-
-@configclass
-class LearningRLRPOWalkPACEEnvCfg(LearningRLRPOWalkEnvCfg):
-    """``LearningRLRPOWalkEnvCfg`` on ``RPO_PACE_CFG``: bench-identified thigh actuators, all else equal."""
-
-    def __post_init__(self) -> None:
-        super().__post_init__()
-
-        self.scene.robot = RPO_PACE_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-
-
-@configclass
-class LearningRLRPOWalkPACEEnvCfg_PLAY(LearningRLRPOWalkPACEEnvCfg):
-    """Playback variant of ``LearningRLRPOWalkPACEEnvCfg``, per the ``-PLAY`` rule in ``CLAUDE.md``."""
 
     def __post_init__(self) -> None:
         super().__post_init__()

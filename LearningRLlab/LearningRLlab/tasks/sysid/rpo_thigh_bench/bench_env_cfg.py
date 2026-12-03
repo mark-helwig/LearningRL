@@ -3,7 +3,7 @@
 One env per CMA-ES candidate, each a fixed DM-J10010L bench rig replaying the real chirp's
 position targets. Not an RL task -- `scripts/pace/fit.py` drives it; there is no reward.
 Physics is Newton/MJWarp with the walk's solver options and `sim.dt`, so the fitted
-armature/friction/delay mean the same thing in `LearningRL-RPO-Walk-PACE-v0`.
+armature/friction/delay mean the same thing in `LearningRL-RPO-Walk-v0 presets=pace`.
 """
 
 from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
