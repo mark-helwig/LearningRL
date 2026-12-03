@@ -15,6 +15,7 @@ LearningRL/
 ├── LearningRLlab/        Isaac Lab tasks: the environments you edit and the TA trains
 ├── robot_description/    robot configs (joints, gains, limits, contact sensors)
 ├── LearningRLsim/        MuJoCo replay of a trained policy -- runs on any CPU-only machine
+├── LearningRLjax/        JAX + MuJoCo Warp trainer (host GPU) -- the RPO table-wiping task; see its README
 └── gitman.yml            fetches the robots' meshes into robot_description/vendor/
 ```
 

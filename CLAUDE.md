@@ -4,14 +4,16 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ## Overview
 
-`LearningRL` is a monorepo of three Python sub-projects for humanoid
-locomotion RL on Isaac Lab `v3.0.0-beta2.patch1` (Newton / MuJoCo-Warp physics):
+`LearningRL` is a monorepo of Python sub-projects for humanoid
+locomotion RL on Isaac Lab `v3.0.0-beta2.patch1` (Newton / MuJoCo-Warp physics),
+plus one that trains without Isaac Lab:
 
 | Sub-project | Package | Role | Needs |
 |---|---|---|---|
 | `LearningRLlab/` | `LearningRLlab` | Isaac Lab tasks, PPO cfgs, train/play wrappers, sim2sim export | Isaac Lab + GPU |
 | `robot_description/` | `robot_description` | Robot `ArticulationCfg`s, contact-sensor groups, validation | Isaac Lab for `robots.*`; the rest is pure Python |
 | `LearningRLsim/` | `LearningRLsim` | MuJoCo replay of an exported policy | CPU only -- **never** Isaac Lab |
+| `LearningRLjax/` | `LearningRLjax` | JAX PPO on MuJoCo Warp: `LearningRL-RPO-Wipe` (forearm-pad table wiping) | host GPU, its own Python 3.11 venv -- **never** Isaac Lab |
 
 Students edit tasks (and possibly robot configs) on `student/<name>` branches;
 training happens elsewhere and returns an exported run directory
@@ -287,10 +289,26 @@ Taken from flags and written into `/meta/run` marked **assumed**:
 (0-2 physics steps of delay), so an RPO replay shows a **numeric divergence**
 from training, not a visual one -- don't read it as a policy finding.
 
+## LearningRLjax
+
+A self-contained trainer for tasks too slow to iterate on in Isaac Lab (~570k env
+steps/s at 4096 envs on the 4090). Its README has the setup and commands, and its
+`CHANGELOG.md` has the task as built (vs the team's spec) and every run.
+
+- **Separate venv, never the image**: `requirements.txt` pins XSoma's JAX 0.7.2 /
+  MuJoCo Warp 3.17 stack (Python 3.11). Run with `PYTHONPATH=LearningRLjax:robot_description`.
+- **Scene = vendored `rpo.xml` edited in `scene.py`**: no mesh colliders, sole
+  spheres, the pad (box + 3 x 3 compliant contact grid + touch sensor), the table.
+  Other body contacts are checked kinematically (`task.BODY_CAPSULES`) and terminate.
+- **`play.py` replays in CPU MuJoCo**, not the Warp training sim: an independent
+  check. `evaluate.py` runs batches (and the 24-setting grid) on Warp.
+- **The shipped policy** is `LearningRLjax/policies/rpo_wipe.npz` (actor weights,
+  `play.py --checkpoint <npz>` loads it).
+
 ## Coding Standards
 
 - **ruff only** -- each sub-project's `pyproject.toml` holds its config
-  (line length 120 for LearningRLlab/LearningRLsim, 100 for robot_description).
+  (line length 120 for LearningRLlab/LearningRLsim/LearningRLjax, 100 for robot_description).
   Not upstream's black/flake8/isort.
 - Mark tests `static` when they need no Isaac Lab, GPU, MuJoCo model or
   `vendor/`.
