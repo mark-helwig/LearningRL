@@ -64,6 +64,7 @@ class EnvCfg(walk.EnvCfg):
     initial_hold_range: tuple = (0.5, 2.0)
     com_std: float = 0.02
     share_std: float = 0.1  # load_share kernel; the calmness gate keeps 0.1
+    height_std: float = 0.05  # foot_height kernel
 
 
 def share_targets(share):
@@ -167,7 +168,7 @@ class Env(walk.Env):
         dev = jnp.abs(q - jnp.asarray(robot.DEFAULT_Q))
         terms = {
             "load_share": load_share,
-            "foot_height": jnp.exp(-((foot_z - h_t) ** 2) / 0.05**2).mean(1),
+            "foot_height": jnp.exp(-((foot_z - h_t) ** 2) / self.cfg.height_std**2).mean(1),
             "single_support": (((h_t > 0.01) & ~in_c).any(1) & ((h_t < 1e-3) & in_c).any(1)).astype(jnp.float32),
             "support_contact": ((h_t < 1e-3) & ~in_c).sum(1).astype(jnp.float32),
             "free_foot_contact": ((h_t > 0.01) & in_c).sum(1).astype(jnp.float32),
