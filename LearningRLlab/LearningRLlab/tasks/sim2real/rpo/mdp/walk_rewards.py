@@ -83,8 +83,10 @@ def gait_clearance(
     command_name: str,
     command_threshold: float = 0.1,
     stance_relative: bool = False,
+    profile: str = "sin",
 ) -> torch.Tensor:
     """Exp kernel on foot height minus ``height * sin(pi * min(air / swing_time, 1))``, averaged over airborne feet.
+    ``profile="sin2"`` squares the sine: same apex, zero vertical speed at liftoff and touchdown.
     Double support pays 1 in the same window as ``gait_contact_clock``, else 0. Standing: both feet, 0 m target.
     ``foot_offset`` is the flat-foot body height. ``stance_relative`` measures height from the lowest grounded foot
     (rough terrain) and pays 1 when standing."""
@@ -93,7 +95,8 @@ def gait_clearance(
     air = sensor.data.current_air_time.torch[:, sensor_cfg.body_ids]
     progress = (air / swing_time).clamp(max=1.0)
     moving = _is_moving(env, command_name, command_threshold)
-    target = height * torch.sin(math.pi * progress) * moving.unsqueeze(1)
+    shape = torch.sin(math.pi * progress)
+    target = height * (shape.square() if profile == "sin2" else shape) * moving.unsqueeze(1)
     contact = sensor.data.current_contact_time.torch[:, sensor_cfg.body_ids]
     foot_z = asset.data.body_pos_w.torch[:, asset_cfg.body_ids, 2]
     if stance_relative:

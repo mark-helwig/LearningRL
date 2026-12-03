@@ -18,12 +18,12 @@ class SoftRewardsCfg(RewardsCfg):
 
     loading_rate = RewTerm(
         func=mdp.EagerContactLoadingRate,
-        weight=-0.5,
+        weight=-2.0,
         params={"sensor_cfg": RPO_FEET_CONTACT.entity_cfg(LOADING_SENSOR), "budget": 0.0, "cap": 4.0},
     )
     landing_velocity = RewTerm(
         func=mdp.foot_landing_velocity,
-        weight=-1.0,
+        weight=-10.0,
         params={
             "sensor_cfg": RPO_FEET_CONTACT.entity_cfg(),
             "asset_cfg": SceneEntityCfg("robot", body_names=FEET),
@@ -39,6 +39,8 @@ class LearningRLRPOSoftWalkEnvCfg(LearningRLRPOWalkV1EnvCfg):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        # the sine swing target lands at height * pi / swing_time (~1.5 m/s); sin^2 lands at 0
+        self.rewards.gait_clearance.params["profile"] = "sin2"
         # per-substep foot forces; Newton keys sensors by prim expression, so this one must differ from rpo_feet's
         self.scene.rpo_feet_lr = self.scene.rpo_feet.replace(
             prim_path=self.scene.rpo_feet.prim_path + ".*", history_length=self.decimation + 1, track_air_time=False
