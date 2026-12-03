@@ -30,6 +30,7 @@ LEG_IDS = [
 WEIGHTS = {
     "load_share": 2.0,
     "foot_height": 2.0,
+    "single_support": 0.0,
     "support_contact": -1.0,
     "free_foot_contact": -2.0,
     "base_still": 0.5,
@@ -61,6 +62,7 @@ class EnvCfg(walk.EnvCfg):
     ramp_time_per_unit: tuple = (1.0, 5.0)
     hold_time_range: tuple = (1.0, 4.0)
     initial_hold_range: tuple = (0.5, 2.0)
+    com_std: float = 0.02
 
 
 def share_targets(share):
@@ -163,10 +165,11 @@ class Env(walk.Env):
         terms = {
             "load_share": load_share,
             "foot_height": jnp.exp(-((foot_z - h_t) ** 2) / 0.05**2).mean(1),
+            "single_support": (((h_t > 0.01) & ~in_c).any(1) & ((h_t < 1e-3) & in_c).any(1)).astype(jnp.float32),
             "support_contact": ((h_t < 1e-3) & ~in_c).sum(1).astype(jnp.float32),
             "free_foot_contact": ((h_t > 0.01) & in_c).sum(1).astype(jnp.float32),
             "base_still": jnp.exp(-(v_b[:, :2] ** 2).sum(1) / 0.1**2),
-            "com_over_support": jnp.exp(-((com[:, :2] - mix[:, :2]) ** 2).sum(1) / 0.02**2),
+            "com_over_support": jnp.exp(-((com[:, :2] - mix[:, :2]) ** 2).sum(1) / self.cfg.com_std**2),
             "body_orientation": jnp.exp(-(g_torso[:, :2] ** 2).sum(1) / 0.15**2),
             "foot_impact": impact,
             "feet_speed": (foot_v**2).sum((1, 2)) * settled,
