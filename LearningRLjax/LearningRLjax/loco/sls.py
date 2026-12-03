@@ -63,6 +63,7 @@ class EnvCfg(walk.EnvCfg):
     hold_time_range: tuple = (1.0, 4.0)
     initial_hold_range: tuple = (0.5, 2.0)
     com_std: float = 0.02
+    share_std: float = 0.1  # load_share kernel; the calmness gate keeps 0.1
 
 
 def share_targets(share):
@@ -144,7 +145,9 @@ class Env(walk.Env):
         fz = jnp.clip(d.sensordata[:, :2], 0.0)
         total = fz.sum(1)
         left_frac = fz[:, 0] / jnp.clip(total, 1e-3)
-        load_share = jnp.exp(-((left_frac - left_frac_t) ** 2) / 0.1**2) * (total > 0.25 * self.bw)
+        supported = total > 0.25 * self.bw
+        load_share = jnp.exp(-((left_frac - left_frac_t) ** 2) / self.cfg.share_std**2) * supported
+        gate = jnp.exp(-((left_frac - left_frac_t) ** 2) / 0.1**2) * supported
         foot_z = foot_p[..., 2] - scene.FOOT_OFFSET
         in_c = cont > 0
         # whole-body CoM vs the load-weighted mix of the sole centres
@@ -173,8 +176,8 @@ class Env(walk.Env):
             "body_orientation": jnp.exp(-(g_torso[:, :2] ** 2).sum(1) / 0.15**2),
             "foot_impact": impact,
             "feet_speed": (foot_v**2).sum((1, 2)) * settled,
-            "free_leg_vel": free_leg * load_share,
-            "arm_vel": (jv[:, walk.ARM_IDS] ** 2).sum(1) * load_share,
+            "free_leg_vel": free_leg * gate,
+            "arm_vel": (jv[:, walk.ARM_IDS] ** 2).sum(1) * gate,
             "foot_slip": ((1.0 - jnp.exp(-(foot_v[..., :2] ** 2).sum(-1) / 0.1**2)) * in_c).sum(1) * settled,
             "ang_vel_xy": (w_b[:, :2] ** 2).sum(1),
             "action_rate": ((a[:, : robot.J] - s.a_last[:, : robot.J]) ** 2).sum(1),
