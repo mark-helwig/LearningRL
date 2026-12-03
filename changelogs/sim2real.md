@@ -23,7 +23,7 @@ delay and viscous damping are not exported (neither model's delay is).
 |---|---|---|
 | `3777848` | LearningRL | `sim2real` branched at Seth's tip (10 commits on `main` `eb14d50`), pushed |
 | `1300f33` | LearningRL | `presets=pace` Hydra preset on the RPO walk's `scene.robot.actuators` + runner `experiment_name`; drops the `LearningRL-RPO-Walk-PACE-v0` twin task; fixes `pace_actuator.py`'s `configclass` import (bound the module -> `TypeError` on import) |
-| (local) | learningrl-docker `class/learningrl` | `hcrl.sh train` tags the auto run name with `presets=` values |
+| `d7b5c94` | learningrl-docker `class/learningrl` | `hcrl.sh train` tags the auto run name with `presets=` values |
 
 ## Verification
 
