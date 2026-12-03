@@ -29,6 +29,7 @@ _OBS_SIGNS: dict[str, tuple[float, ...]] = {
     "base_ang_vel": (-1.0, 1.0, -1.0),
     "projected_gravity": (1.0, -1.0, 1.0),
     "generated_commands": (1.0, -1.0, -1.0),  # (vx, vy, wz) from UniformVelocityCommand, unless `mirror_map`
+    "share_command_state": (-1.0, 1.0),  # (weight-share target, time left)
 }
 _JOINT_OBS = ("joint_pos_rel", "joint_vel_rel", "joint_pos", "joint_vel")
 # stance-type classes {none, left, right, double}: the mirror swaps left and right
@@ -36,6 +37,8 @@ _STANCE_OBS = ("stance_type",)
 # per-body terms: the mirror swaps left/right bodies and applies these per-component signs
 _BODY_OBS: dict[str, tuple[float, ...]] = {
     "feet_air_contact_time": (1.0, 1.0),
+    "contact_normal_force": (1.0,),
+    "body_height_w": (1.0,),
 }
 
 
@@ -150,7 +153,7 @@ def _mirror_maps(env: ManagerBasedRLEnv) -> dict[str, tuple[torch.Tensor, torch.
             if mirror_map is not None:
                 p, s = list(mirror_map[0]), list(mirror_map[1])
             elif func in _OBS_SIGNS:
-                p, s = list(range(3)), list(_OBS_SIGNS[func])
+                p, s = list(range(len(_OBS_SIGNS[func]))), list(_OBS_SIGNS[func])
             elif func in _JOINT_OBS:
                 asset_cfg = term_cfg.params.get("asset_cfg")
                 joint_ids = slice(None) if asset_cfg is None else asset_cfg.joint_ids

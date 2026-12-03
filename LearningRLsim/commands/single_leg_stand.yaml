@@ -1,0 +1,27 @@
+# RPO single-leg stand check (LearningRL-RPO-SingleLegStand-v0). share: +1 = stand on the left, right foot
+# lifted; |share| 0-0.8 moves the load, 0.8-1 raises the free foot. Slow and fast ramps, both legs, a direct swap.
+name: single_leg_stand
+duration: 40.0
+interpolation: linear
+
+commands:
+  weight_share:
+    - {t: 0.0, share: 0.0}
+    - {t: 2.0, share: 0.0}
+    - {t: 5.0, share: 0.8}    # slow load onto the left (3 s)
+    - {t: 6.0, share: 0.8}
+    - {t: 7.0, share: 1.0}    # lift the right foot (1 s)
+    - {t: 11.0, share: 1.0}   # hold 4 s on the left
+    - {t: 12.0, share: 0.8}   # touchdown
+    - {t: 14.0, share: 0.0}   # unload back to 50/50
+    - {t: 15.0, share: 0.0}
+    - {t: 16.5, share: -1.0}  # fast: load the right and lift the left (1.5 s)
+    - {t: 21.0, share: -1.0}  # hold 4.5 s on the right
+    - {t: 22.0, share: -0.8}
+    - {t: 23.0, share: -0.8}
+    - {t: 24.0, share: -0.4}  # partial share hold (70/30 right)
+    - {t: 26.0, share: -0.4}
+    - {t: 30.0, share: 1.0}   # direct swap right -> left through both feet (4 s)
+    - {t: 34.0, share: 1.0}   # hold 4 s on the left
+    - {t: 36.0, share: 0.0}   # back to both feet
+    - {t: 40.0, share: 0.0}

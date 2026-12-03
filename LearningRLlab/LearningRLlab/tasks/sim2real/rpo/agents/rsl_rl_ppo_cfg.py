@@ -19,3 +19,10 @@ class LearningRLRPOWalkV1PPORunnerCfg(LearningRLG1WalkPPORunnerCfg):
 class LearningRLRPOSoftWalkPPORunnerCfg(LearningRLRPOWalkV1PPORunnerCfg):
     experiment_name = rpo_experiment_name("learningrl_rpo_soft_walk")
     run_name = "soft_walk"
+
+
+@configclass
+class LearningRLRPOSingleLegStandPPORunnerCfg(LearningRLRPOWalkV1PPORunnerCfg):
+    max_iterations = 6000
+    experiment_name = rpo_experiment_name("learningrl_rpo_sls")
+    run_name = "sls"

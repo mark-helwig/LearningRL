@@ -113,6 +113,22 @@ class UniformVelocityCommand(CommandTerm):
         self._fields["ang_vel_z"] = float(np.clip(self.heading_stiffness * error, lo, hi))
 
 
+@command("WeightShareCommandCfg")
+class WeightShareCommand(CommandTerm):
+    """LearningRL-RPO-SingleLegStand-v0's `[share]` in [-1, 1]: +1 all weight on the left foot with the right
+    lifted, -1 the mirror. A timeline ramps it (`interpolation: linear`); training's sampled ramps are not
+    reproduced. Ported from HCRLsim 0755784."""
+
+    FIELDS: ClassVar[tuple[str, ...]] = ("share",)
+
+    @property
+    def dim(self) -> int:
+        return 1
+
+    def value(self) -> np.ndarray:
+        return np.array([float(np.clip(self._fields["share"], -1.0, 1.0))])
+
+
 @command("HandPosCommandCfg")
 class HandPosCommand(CommandTerm):
     """`[left_active, right_active, left_xyz, right_xyz]`, targets in the YAW-ALIGNED root frame.
