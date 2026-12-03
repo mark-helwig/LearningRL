@@ -69,6 +69,17 @@ Tools (not in the repo): `workspace/logs/sim2real/` in learningrl-docker -- `eva
 | `loading_rate` | -0.5 | sum over feet and substeps of min(dFz/BW, 4)^2, rises only | `EagerContactLoadingRate` on its own per-substep sensor `rpo_feet_lr` (HCRL test C, raw) |
 | `landing_velocity` | -1.0 | squared downward speed of an airborne foot with sole < 5 cm | `foot_landing_velocity` |
 
+### Soft walk v1 (`fdfc85f`)
+
+v0 at it 1500 still lands at ~1 m/s and loads 0 -> 1.7 BW in one 5 ms step: Walk-v1's sine clearance target
+descends at `height * pi / swing_time` (~1.5 m/s) at touchdown, so the gait reward asks for the slam.
+
+| Name | Weight | Function | Implementation |
+|---|---|---|---|
+| `gait_clearance` | 0.5 | swing target `height * sin^2(pi * progress)`: same 15 cm apex, zero speed at touchdown | `gait_clearance(profile="sin2")` (default "sin" = Walk-v1) |
+| `loading_rate` | -0.5 -> -2.0 | as v0 | |
+| `landing_velocity` | -1.0 -> -10.0 | as v0 | |
+
 ### SLS v0 changes vs HCRL v12
 
 | Name | Weight | Function | Implementation |
@@ -81,6 +92,7 @@ Tools (not in the repo): `workspace/logs/sim2real/` in learningrl-docker -- `eva
 
 | Run | Task | Actuator | Result |
 |---|---|---|---|
-| `walkv1_base` (`4d75c40`, 3000 it) | Walk-v1 | default | running |
-| `soft_v0` (`c863f9c`, 3000 it) | SoftWalk | default | running |
+| `walkv1_base` (`4d75c40`, 3000 it) | Walk-v1 | default | running; MuJoCo model_500: peak med 3.26 / max 8.58 BW, 627 BW/s; model_1500: 2.77 / 5.07 BW, 484 BW/s, lin/yaw err 0.23/0.14 |
+| `soft_v0` (`c863f9c`, killed at ~1600 it) | SoftWalk | default | MuJoCo model_1500: touchdown peak med 1.47 / max 2.92 BW (base 2.77 / 5.07), load rate med 284 BW/s (base 484), rise 0 ms; lands at ~1 m/s; yaw err 0.44 (base 0.14) |
+| `soft_v1` (`fdfc85f`, 3000 it) | SoftWalk | default | running |
 | `sls_v0` (`806044a`, 6000 it) | SLS | default | queued |
