@@ -121,7 +121,12 @@ Not ported (judge has none / later): self_collision, friction and torso-mass ran
 | `jsoftG2` (A2 + gains + std cap) | SoftWalk | default | lin 0.789 / ang 0.762 (lin just FAILS); peak 1.17 / 2.24 BW, 159 BW/s, rise 95 ms: gains buy nothing (as HCRL G1) |
 | `jsls1` / `jsls2` (mirror; jsls2 support_contact -2) | SLS | default | killed ~2000 / ~3600 it: never lift (free foot down in ~100% of holds), ep ~10 s. At share 0.8 the CoM is over the left foot yet it loads only ~70% (CoP at the sole edge, right foot pressed); load_share's 0.1-std kernel pays ~0 at that error |
 | `jsls3` (single_support 1.5, com_std 0.05) | SLS | default | killed 1500 it: same as jsls2 |
-| `jsls4` (share_std 0.25 + single_support 1.5 + com_std 0.05, `72e0a9e`) | SLS | default | running |
-| `jsls5` (share_std 0.25) | SLS | default | running |
-| `jsoftC` (loading -1, landing -10) / `jsoftD` (A2 + double stance 0.15 s, `b54fbf1`) | SoftWalk | default | running |
+| `jsls5` (share_std 0.25 only) | SLS | default | killed ~2800 it: lifts but flails (free-leg vel^2 ~100), ~10 s episodes |
+| `jsoftC` (A2, landing -10) | SoftWalk | default | lin/ang 0.828 / 0.678 PASS; peak 1.19 / 2.51 BW, 147 BW/s, rise 45 ms; lands 0.2-0.34 m/s |
+| `jsoftD` (A2 + double stance 0.15 s, `b54fbf1`) | SoftWalk | default | **lin/ang 0.829 / 0.666 PASS; peak med 1.04 / max 1.88 BW, 152 BW/s, rise 65 ms, err 0.22/0.07 -- current best**; first 5 ms still 0.6-0.85 BW |
+| `jsoftE` / `jsoftF` (D + touchdown_force -10 / -30, `1dfdeaf`) | SoftWalk | default | killed ~1400 it: 4-5 s episodes (no alive bonus in Walk-v1, so ending early is the cheap way to avoid touchdowns) |
+| `jsoftH` (D + touchdown_force -3) | SoftWalk | default | running |
+| `jsls4` model_3000 / model_6000 | SLS | default | **MuJoCo 7/9** (it 3000: full 40 s upright, no free-foot touch, share rms 0.074, calm leg/arms; FAIL lift 1.3 cm, 4 early-unload steps) / 6/9 (it 6000: lift mean 7.2 min 1.9 cm, arms 0.195 rad/s, 88 early-unload steps at |share| 0.69-0.80). Learned single support from scratch, one run, no curriculum |
+| `jsls6` (jsls4 + height_std 0.1, `21d5f2d`) | SLS | default | it 3000 MuJoCo 6/9: lift 0.7 cm (no faster than jsls4), arms 0.127 |
+| `jsls7` (jsls4 + support_contact -2 + arm_vel -0.3) | SLS | default | running |
 | `jsls0` (JAX, no mirror) | SLS | default | killed ~3000 it: hops on every commanded lift (all falls at |share| >= 0.8), MuJoCo 2/9, fell 6.6 s |
