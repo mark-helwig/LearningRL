@@ -145,6 +145,10 @@ class SimOverrides:
     terrain: str = "flat"
     """`terrain.TERRAINS`; "boxes" swaps the ground plane for LearningRLlab's boxes field (seed `terrain_seed`)."""
     terrain_seed: int = 0
+    contact_solref: tuple[float, ...] | None = None
+    """(timeconst, dampratio) for every geom; None keeps the MJCF's. MuJoCo clamps timeconst to 2 * timestep."""
+    contact_solimp: tuple[float, ...] | None = None
+    """(dmin, dmax, width[, midpoint, power]) for every geom; None keeps the MJCF's."""
     spawn_height_source: str = "assumed"
     """"read" when `spawn_height` came from config.yaml's `init_state`."""
 
@@ -163,6 +167,8 @@ class SimOverrides:
                 "note": "robot colliders collide pairwise, except body pairs already touching in the default pose",
             },
             "terrain": {"value": self.terrain, "seed": self.terrain_seed, "source": "assumed"},
+            "contact_solref": {"value": self.contact_solref, "source": "assumed", "note": "None: the MJCF's"},
+            "contact_solimp": {"value": self.contact_solimp, "source": "assumed", "note": "None: the MJCF's"},
         }
 
 
@@ -402,6 +408,10 @@ class RobotModel:
 
     def _apply_overrides(self) -> None:
         self.model.opt.gravity[:] = (0.0, 0.0, self.overrides.gravity)
+        if self.overrides.contact_solref is not None:
+            self.model.geom_solref[:] = self.overrides.contact_solref
+        if self.overrides.contact_solimp is not None:
+            self.model.geom_solimp[:, : len(self.overrides.contact_solimp)] = self.overrides.contact_solimp
         # Sliding friction only (column 0); torsional/rolling are left at the
         # model's own values, since Isaac Lab's material has no analogue for
         # them and inventing one would be a silent divergence of its own.

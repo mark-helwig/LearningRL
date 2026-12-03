@@ -93,6 +93,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     physics.add_argument("--terrain-seed", type=int, default=0, help="the boxes field's height draw")
     physics.add_argument(
+        "--contact-solref",
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=("TIMECONST", "DAMPRATIO"),
+        help="solref on every geom (default: the MJCF's); MuJoCo clamps timeconst to 2 * timestep",
+    )
+    physics.add_argument(
+        "--contact-solimp",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="V",
+        help="solimp on every geom: dmin dmax width [midpoint power] (default: the MJCF's); near 1 is stiffer",
+    )
+    physics.add_argument(
         "--self-collision",
         action="store_true",
         help="robot colliders collide with each other, except body pairs touching in the default pose",
@@ -391,6 +407,8 @@ def _overrides(args: argparse.Namespace, cfg: runconfig.RunConfig) -> SimOverrid
         self_collision=args.self_collision,
         terrain=args.terrain,
         terrain_seed=args.terrain_seed,
+        contact_solref=tuple(args.contact_solref) if args.contact_solref else None,
+        contact_solimp=tuple(args.contact_solimp) if args.contact_solimp else None,
         spawn_height_source=source,
     )
 
