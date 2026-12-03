@@ -125,8 +125,28 @@ Not ported (judge has none / later): self_collision, friction and torso-mass ran
 | `jsoftC` (A2, landing -10) | SoftWalk | default | lin/ang 0.828 / 0.678 PASS; peak 1.19 / 2.51 BW, 147 BW/s, rise 45 ms; lands 0.2-0.34 m/s |
 | `jsoftD` (A2 + double stance 0.15 s, `b54fbf1`) | SoftWalk | default | **lin/ang 0.829 / 0.666 PASS; peak med 1.04 / max 1.88 BW, 152 BW/s, rise 65 ms, err 0.22/0.07 -- current best**; first 5 ms still 0.6-0.85 BW |
 | `jsoftE` / `jsoftF` (D + touchdown_force -10 / -30, `1dfdeaf`) | SoftWalk | default | killed ~1400 it: 4-5 s episodes (no alive bonus in Walk-v1, so ending early is the cheap way to avoid touchdowns) |
-| `jsoftH` (D + touchdown_force -3) | SoftWalk | default | running |
+| `jsoftH` (D + touchdown_force -3) | SoftWalk | default | lin 0.779 FAIL |
 | `jsls4` model_3000 / model_6000 | SLS | default | **MuJoCo 7/9** (it 3000: full 40 s upright, no free-foot touch, share rms 0.074, calm leg/arms; FAIL lift 1.3 cm, 4 early-unload steps) / 6/9 (it 6000: lift mean 7.2 min 1.9 cm, arms 0.195 rad/s, 88 early-unload steps at |share| 0.69-0.80). Learned single support from scratch, one run, no curriculum |
-| `jsls6` (jsls4 + height_std 0.1, `21d5f2d`) | SLS | default | it 3000 MuJoCo 6/9: lift 0.7 cm (no faster than jsls4), arms 0.127 |
-| `jsls7` (jsls4 + support_contact -2 + arm_vel -0.3) | SLS | default | running |
+| `jsls6` (jsls4 + height_std 0.1, `21d5f2d`) | SLS | default | it 3000 MuJoCo 6/9: lift 0.7 cm (no faster than jsls4), arms 0.127; it 4500 / 6000 **7/9**, lift mean 7.8 cm, share err 0.083; fails early unload at \|s\| 0.7-0.8, min lift 1 cm at hold start |
+| `jsls7` (jsls4 + support_contact -2 + arm_vel -0.3) | SLS | default | killed: never lifts |
 | `jsls0` (JAX, no mirror) | SLS | default | killed ~3000 it: hops on every commanded lift (all falls at |share| >= 0.8), MuJoCo 2/9, fell 6.6 s |
+| `jsoftD_pace` / `jsls6_pace` | SoftWalk / SLS | PACE | trained (23 / 34 min), not evaluated: superseded by self-collision below |
+
+### Self-collision (`362a093`)
+
+The vendor `rpo.xml` gives every robot geom `contype 1, conaffinity 0`: no self-collision in the JAX scene or in
+LearningRLsim. Replaying the bags with all robot pairs enabled: jsoftD's feet overlap in 4.0 % of frames (lateral
+walking, up to 5.8 cm deep), jsls6's in 27.8 % (median foot spacing 3.3 cm: the stance foot goes under the body
+through the other leg; thighs overlap in 35 %). Judged with `--self-collision`, jsoftD falls at 18.0 s and jsls6 at
+8.9 s (1/9). Fix: SELF_PAIRS (left vs right thigh_pitch/knee/ankle_roll, forearm vs base/torso) as pair-only mesh
+colliders in training (0.30 s/it alone vs ~0.17), `leg_crossing` -20 (knee/foot lateral spacing shortfall below
+0.15/0.12 m, heading frame) on both tasks, `--self-collision` in jeval.sh. Earlier results above are without it.
+
+| Name | Weight | Function | Implementation |
+|---|---|---|---|
+| `leg_crossing` | -20.0 | sum over knees, feet of max(0, gap - lateral spacing) [m], gap 0.15 / 0.12 | `Env.leg_crossing` |
+
+| Run | Task | Actuator | Result |
+|---|---|---|---|
+| `jsoftS1` (jsoftD settings) | SoftWalk | default | running |
+| `jslsS1` (jsls6 settings) | SLS | default | running |
