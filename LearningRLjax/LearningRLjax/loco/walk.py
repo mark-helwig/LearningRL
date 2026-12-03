@@ -81,6 +81,7 @@ class EnvCfg:
     self_collision: bool = True  # scene.SELF_PAIRS
     leg_gap: tuple = (0.15, 0.12)  # m, min left-right spacing of the knees, feet (heading frame); default 0.19, 0.14
     nconmax: int = 32
+    naccdmax: int = 8  # mesh-mesh (SELF_PAIRS) contacts per env; sizes MJWarp's per-step EPA scratch
     njmax: int = 128
     seed: int = 0
 
@@ -162,7 +163,7 @@ class Env:
         self.bw = float(m.body_mass.sum() * 9.81)
         self.group = jnp.asarray(robot.GROUP_OF)
         self.mx = mjx.put_model(m, impl="warp")
-        self.dx = mjx.make_data(m, impl="warp", naconmax=N * c.nconmax, njmax=c.njmax)
+        self.dx = mjx.make_data(m, impl="warp", naconmax=N * c.nconmax, naccdmax=N * c.naccdmax, njmax=c.njmax)
         self.act_dim = robot.J + (2 * G if c.gains else 0)
         self.gain_obs = 2 * G if c.gains else 0
         self.obs_dim, self.critic_dim = 78 + self.gain_obs, 78 + self.gain_obs + 3 + 4 + 4
