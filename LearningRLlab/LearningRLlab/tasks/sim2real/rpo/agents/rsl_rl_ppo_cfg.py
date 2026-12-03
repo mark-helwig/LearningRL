@@ -13,3 +13,9 @@ class LearningRLRPOWalkV1PPORunnerCfg(LearningRLG1WalkPPORunnerCfg):
     experiment_name = rpo_experiment_name("learningrl_rpo_walk_v1")
     run_name = "walk_v1"
     wandb_project = "RPO-sim2real"
+
+
+@configclass
+class LearningRLRPOSoftWalkPPORunnerCfg(LearningRLRPOWalkV1PPORunnerCfg):
+    experiment_name = rpo_experiment_name("learningrl_rpo_soft_walk")
+    run_name = "soft_walk"

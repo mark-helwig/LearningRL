@@ -5,6 +5,7 @@ The G1 walk's ``mdp`` namespace (upstream leaf modules, F6), then the Walk-v1 te
 
 from LearningRLlab.tasks.locomotion.g1.mdp import *  # noqa: F403
 
+from .soft_rewards import EagerContactLoadingRate, foot_landing_velocity
 from .walk_observations import feet_air_contact_time, illegal_external_contact, stance_type
 from .walk_rewards import (
     body_orientation_exp,
