@@ -62,6 +62,7 @@ class EnvCfg:
     actuator: str = "rpo"  # "rpo" (RPO_CFG) or "pace" (RPO_PACE_CFG)
     soft: bool = False  # SoftWalk: sin^2 clearance target, loading-rate + landing-speed terms
     clearance_height: float = 0.15
+    double_stance_time: float = DOUBLE_STANCE_TIME  # gait clock's double-support window after a touchdown
     loading_cap: float = 4.0  # BW per substep
     landing_height: float = 0.05
     push_vel: float = 0.5
@@ -365,7 +366,7 @@ class Env:
     def _double_stance(self, cont, lair):
         newest = jnp.argmin(cont, axis=1)
         landed = jnp.take_along_axis(lair, newest[:, None], 1)[:, 0]
-        return (cont.min(1) <= DOUBLE_STANCE_TIME) & (landed >= MIN_SWING)
+        return (cont.min(1) <= self.cfg.double_stance_time) & (landed >= MIN_SWING)
 
     def reward_terms(self, s: State, d, a, out, loading_cost):
         c = self.cfg
@@ -385,7 +386,7 @@ class Env:
         swing_air = (air * ~in_c).sum(1)
         overrun = jnp.clip(swing_air - SWING_TIME, 0.0) / (0.25 * SWING_TIME)
         stance_down = (cont * in_c).sum(1)
-        single = jnp.exp(-(overrun**2)) * (stance_down >= DOUBLE_STANCE_TIME)
+        single = jnp.exp(-(overrun**2)) * (stance_down >= self.cfg.double_stance_time)
         double = self._double_stance(cont, lair).astype(jnp.float32)
         alternation = jnp.where(n_down == 1, single, jnp.where(n_down == 2, double, 0.0))
         timing = 0.5 * (
