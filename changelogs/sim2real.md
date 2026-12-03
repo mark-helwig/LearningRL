@@ -80,6 +80,22 @@ descends at `height * pi / swing_time` (~1.5 m/s) at touchdown, so the gait rewa
 | `loading_rate` | -0.5 -> -2.0 | as v0 | |
 | `landing_velocity` | -1.0 -> -10.0 | as v0 | |
 
+## Switch to LearningRLjax (2026-12-03, user)
+
+Isaac ran 2.7 s/it with two runs sharing the GPU (2.3 h per 3000-it walk). The tasks moved to
+`LearningRLjax.loco` (JAX PPO on MuJoCo Warp): 0.17 s/it alone, ~16x faster, training in the judge's simulator
+(vendor rpo.xml, foot meshes the only colliders). Isaac runs `soft_v1` (killed ~1150 it) and `sls_v0` (never
+started) were stopped. Usage: `python -m LearningRLjax.loco.train --task walk|soft|sls --run_name X
+[--set env.actuator=pace env.gains=true w.<term>=v]`; eval `logs/sim2real/jeval.sh <exp> <run> <model_N>`.
+
+| Commit | What |
+|---|---|
+| `ee1afcf` | LearningRLjax from student/ryan-rpo-wipe + `loco/`: Walk-v1, SoftWalk, SLS ports, both actuators, LearningRLsim export |
+| `dffceac` | learned leg gains (`env.gains`, 24 dims, HCRL L+G map) + LearningRLsim `JointImpedanceAction` |
+| `f85d4a5` | left/right mirror augmentation in the JAX PPO (LearningRL's Isaac PPO cfg has it) |
+
+Not ported (judge has none / later): self_collision, friction and torso-mass randomization.
+
 ### SLS v0 changes vs HCRL v12
 
 | Name | Weight | Function | Implementation |
@@ -95,4 +111,8 @@ descends at `height * pi / swing_time` (~1.5 m/s) at touchdown, so the gait rewa
 | `walkv1_base` (`4d75c40`, 3000 it) | Walk-v1 | default | running; MuJoCo model_500: peak med 3.26 / max 8.58 BW, 627 BW/s; model_1500: 2.77 / 5.07 BW, 484 BW/s, lin/yaw err 0.23/0.14 |
 | `soft_v0` (`c863f9c`, killed at ~1600 it) | SoftWalk | default | MuJoCo model_1500: touchdown peak med 1.47 / max 2.92 BW (base 2.77 / 5.07), load rate med 284 BW/s (base 484), rise 0 ms; lands at ~1 m/s; yaw err 0.44 (base 0.14) |
 | `soft_v1` (`fdfc85f`, 3000 it) | SoftWalk | default | running |
-| `sls_v0` (`806044a`, 6000 it) | SLS | default | queued |
+| `sls_v0` (`806044a`) | SLS | default | never run (moved to JAX) |
+| `jwalk0` (`ee1afcf`, JAX, 3000 it, 17 min) | Walk-v1 | default | Isaac-style lin/ang 0.863 / 0.72 (it 1000: 0.849 / 0.618); MuJoCo it 1000: upright, err 0.21/0.10, peak med 2.88 / max 7.64 BW, 528 BW/s |
+| `jsoft1` (JAX, v1 weights) | SoftWalk | default | it 3000: lin/ang 0.702 / 0.583 (FAIL lin); MuJoCo peak 1.20 / 2.13 BW, 120 BW/s, rise 35 ms, err 0.34/0.12; touchdown 0.04-0.12 m/s but first 5 ms step still 0.7 BW |
+| `jsoftB` (JAX, clearance 0.10) | SoftWalk | default | killed ~900 it: 4.6 s episodes |
+| `jsls0` (JAX, no mirror) | SLS | default | killed ~3000 it: hops on every commanded lift (all falls at |share| >= 0.8), MuJoCo 2/9, fell 6.6 s |
