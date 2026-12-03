@@ -50,6 +50,7 @@ WEIGHTS = {
     "joint_deviation_arms": -0.2,
     "joint_deviation_waist": -1.0,
     "joint_deviation_legs": -0.2,
+    "leg_crossing": -20.0,
 }
 
 
@@ -189,6 +190,7 @@ class Env(walk.Env):
             "joint_deviation_arms": dev[:, walk.ARM_IDS].sum(1),
             "joint_deviation_waist": dev[:, walk.WAIST_IDS].sum(1),
             "joint_deviation_legs": dev[:, walk.LEG_DEV_IDS].sum(1),
+            "leg_crossing": self.leg_crossing(d),
         }
         lift_l, lift_r = h_t[:, 0] > 0, h_t[:, 1] > 0
         free_h = jnp.where(lift_l, foot_z[:, 0], jnp.where(lift_r, foot_z[:, 1], jnp.nan))

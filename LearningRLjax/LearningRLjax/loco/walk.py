@@ -1,7 +1,7 @@
 """RPO walk on MuJoCo Warp: LearningRL-RPO-Walk-v1 (HCRL Walk-v1, flat) and its soft variant, as N JAX envs.
 
 Ported from LearningRLlab's `tasks/sim2real/rpo/walk_env_cfg.py` + `soft_walk_env_cfg.py` term by term (weights in
-`WEIGHTS`, names as there). Not ported: self_collision (the judge has none), friction / torso-mass randomization.
+`WEIGHTS`, names as there). Not ported: friction / torso-mass randomization. Added: SELF_PAIRS collisions, leg_crossing.
 Foot contact timers follow Isaac Lab's ContactSensor (1 N threshold) and tick per 5 ms substep, like the walk's
 `update_period = sim.dt` sensor. Observations match the Isaac export's config.yaml layout (policy: 78 = ang vel x0.2,
 gravity, command, joint pos rel, joint vel rel x0.05, last action), so LearningRLsim replays an export unchanged.
@@ -52,6 +52,7 @@ WALK_WEIGHTS = {
     "landing_velocity": 0.0,
     "gain_stiffness": -0.01,
     "touchdown_force": 0.0,
+    "leg_crossing": -20.0,
 }
 SOFT_WEIGHTS = {**WALK_WEIGHTS, "loading_rate": -2.0, "landing_velocity": -10.0}
 TERMS = tuple(WALK_WEIGHTS)
@@ -76,8 +77,10 @@ class EnvCfg:
     cmd_range: float = 1.0
     standing_frac: float = 0.1
     resample_s: float = 10.0
-    nconmax: int = 16
-    njmax: int = 96
+    self_collision: bool = True  # scene.SELF_PAIRS
+    leg_gap: tuple = (0.15, 0.12)  # m, min left-right spacing of the knees, feet (heading frame); default 0.19, 0.14
+    nconmax: int = 32
+    njmax: int = 128
     seed: int = 0
 
 
@@ -144,11 +147,14 @@ class Env:
         self.cfg = c = cfg
         self.N = N = c.num_envs
         self.weights = dict(weights or (SOFT_WEIGHTS if c.soft else WALK_WEIGHTS))
-        self.m = m = scene.build(c.actuator)
+        self.m = m = scene.build(c.actuator, self_collision=c.self_collision)
         self.act = robot.actuator_params(c.actuator)
         self.limits = jnp.asarray(scene.soft_limits(m))
         self.feet = np.asarray([m.body(f).id for f in scene.FEET])
         self.torso = m.body("torso_link").id
+        self.gap_bodies = np.asarray(
+            [[m.body(f"{side}_{b}").id for side in ("left", "right")] for b in ("knee_link", "ankle_roll_link")]
+        )
         self.low_bodies = np.asarray(
             [b for b in range(2, m.nbody) if "ankle" not in m.body(b).name]
         )  # non-foot bodies: one at the floor is a fall (Isaac: knee or above touching down)
@@ -221,6 +227,15 @@ class Env:
         if not self.cfg.gains:
             return a_last
         return jnp.concatenate((a_last[:, : robot.J], jnp.clip(a_last[:, robot.J :], -3.0, 3.0)), -1)
+
+    def leg_crossing(self, d):
+        """Shortfall (m) of the knees' and feet's left-right spacing below cfg.leg_gap, in the heading frame."""
+        q = d.qpos[:, 3:7]
+        yaw = jnp.arctan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+        p = d.xpos[:, self.gap_bodies]  # (N, 2 kinds, 2 sides, 3)
+        dx, dy = p[..., 0, 0] - p[..., 1, 0], p[..., 0, 1] - p[..., 1, 1]
+        sep = -jnp.sin(yaw)[:, None] * dx + jnp.cos(yaw)[:, None] * dy
+        return jnp.clip(jnp.asarray(self.cfg.leg_gap) - sep, 0.0).sum(1)
 
     def gain_scale(self, gcmd):
         """(N, 2, G) Kp, Kd multipliers of the nominal gains."""
@@ -431,6 +446,7 @@ class Env:
             "joint_deviation_legs": dev[:, LEG_DEV_IDS].sum(1),
             "loading_rate": loading_cost[:, 0] * settled,
             "touchdown_force": loading_cost[:, 1] * settled,
+            "leg_crossing": self.leg_crossing(d),
             "landing_velocity": landing,
             "gain_stiffness": self.gain_scale(s.gcmd)[:, 0].mean(1) / self.cfg.gain_range[1] * self.cfg.gains,
         }, dict(v_yaw=v_yaw, w_z=w_z, g_b=g_b, fz=fz, foot_v=foot_v)

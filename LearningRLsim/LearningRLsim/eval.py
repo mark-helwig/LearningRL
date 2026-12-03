@@ -84,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     physics.add_argument("--gravity", type=float, default=SimOverrides.gravity)
     physics.add_argument(
+        "--self-collision",
+        action="store_true",
+        help="robot colliders collide with each other, except body pairs touching in the default pose",
+    )
+    physics.add_argument(
         "--sim-rate",
         type=float,
         default=None,
@@ -372,6 +377,7 @@ def _overrides(args: argparse.Namespace, cfg: runconfig.RunConfig) -> SimOverrid
         spawn_height=spawn,
         friction=args.friction,
         gravity=args.gravity,
+        self_collision=args.self_collision,
         spawn_height_source=source,
     )
 

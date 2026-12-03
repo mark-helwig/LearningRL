@@ -2,8 +2,9 @@
 
 Kept from the judge's plant (LearningRLsim, stock): the vendor's foot meshes as the only colliders, their solref and
 friction, geom friction 1.0 (LearningRLsim's terrain override), a 5 ms step. Changed for MuJoCo Warp: Newton solver
-(no PGS). Every other robot geom is removed: a non-foot body reaching the floor ends the episode kinematically
-(`env.py`), so it never has to be simulated. A touch sensor per sole gives the foot's normal force.
+(no PGS). Other robot geoms never touch the floor (a non-foot body reaching it ends the episode kinematically). The
+vendor file has no self-collision, so the meshes in SELF_PAIRS are pair-only colliders (left vs right leg, forearm vs
+trunk), matching LearningRLsim --self-collision. A touch sensor per sole gives the foot's normal force.
 """
 
 from __future__ import annotations
@@ -19,6 +20,10 @@ FEET = ("left_ankle_roll_link", "right_ankle_roll_link")
 FOOT_OFFSET = 0.045  # ankle_roll origin above the flat sole
 SOLE_CENTER, SOLE_HALF = (0.025, 0.0, -FOOT_OFFSET), (0.085, 0.05, 0.03)
 FRICTION = 1.0
+_LEG = ("thigh_pitch_link", "knee_link", "ankle_roll_link")
+SELF_PAIRS = tuple((f"left_{a}", f"right_{b}") for a in _LEG for b in _LEG) + tuple(
+    (f"{side}_elbow_yaw_link", trunk) for side in ("left", "right") for trunk in ("base_link", "torso_link")
+)
 
 
 def rpo_mjcf() -> str:
@@ -29,27 +34,32 @@ def rpo_mjcf() -> str:
     )
 
 
-def build(actuator: str = "rpo", render: bool = False) -> mujoco.MjModel:
+def build(actuator: str = "rpo", render: bool = False, self_collision: bool = True) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(rpo_mjcf())
     o = spec.option
     o.timestep = SIM_DT
     o.solver = mujoco.mjtSolver.mjSOL_NEWTON
     o.iterations, o.ls_iterations = 50, 30
+    selfcol = {b for pair in SELF_PAIRS for b in pair} if self_collision else set()
     for b in spec.bodies:
         for g in list(b.geoms):
             if g.name == "ground":
                 g.name = "floor"
             elif b.name in FEET and g.type == mujoco.mjtGeom.mjGEOM_MESH:
-                pass  # the vendor collider, unchanged
+                g.name = f"{b.name}_col"  # the vendor collider, unchanged
+            elif b.name in selfcol and g.type == mujoco.mjtGeom.mjGEOM_MESH and g.contype:
+                g.name, g.contype, g.conaffinity = f"{b.name}_col", 0, 0
             elif render and g.type == mujoco.mjtGeom.mjGEOM_MESH:
                 g.contype, g.conaffinity, g.group = 0, 0, 2
             else:
                 spec.delete(g)
     if not render:
-        keep = {f for f in FEET}
+        keep = set(FEET) | selfcol
         for m in list(spec.meshes):
             if m.name not in keep:
                 spec.delete(m)
+    for a, b in SELF_PAIRS if self_collision else ():
+        spec.add_pair(geomname1=f"{a}_col", geomname2=f"{b}_col", condim=3)
     for s in list(spec.sensors):
         spec.delete(s)
     for foot in FEET:

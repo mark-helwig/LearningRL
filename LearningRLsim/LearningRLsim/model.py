@@ -139,6 +139,8 @@ class SimOverrides:
     spawn_height: float = 0.8  # G1_CFG.init_state.pos[2]; the fallback for an export without init_state
     friction: float = 1.0  # FLAT_TERRAIN_CFG static == dynamic == 1.0, on the TERRAIN
     gravity: float = -9.81
+    self_collision: bool = False
+    """Robot colliders also collide with each other (a vendor MJCF such as the RPO's ships contype=1 conaffinity=0)."""
     spawn_height_source: str = "assumed"
     """"read" when `spawn_height` came from config.yaml's `init_state`."""
 
@@ -151,6 +153,11 @@ class SimOverrides:
                 "note": "applied to every geom EXCEPT an injected scene object's, which keeps its own.",
             },
             "gravity": {"value": self.gravity, "source": "assumed"},
+            "self_collision": {
+                "value": self.self_collision,
+                "source": "assumed",
+                "note": "robot colliders collide pairwise, except body pairs already touching in the default pose",
+            },
         }
 
 
@@ -194,6 +201,12 @@ class RobotModel:
             spec = mujoco.MjSpec.from_file(str(mjcf))
             for obj in self.objects:
                 _add_object(spec, obj)
+            if overrides.self_collision:
+                skip = {obj.name for obj in self.objects}
+                for body in spec.bodies[1:]:
+                    for g in body.geoms if body.name not in skip else ():
+                        if g.contype:
+                            g.contype, g.conaffinity = g.contype | 2, g.conaffinity | 2
             self.model = spec.compile()
         except Exception as exc:  # noqa: BLE001 -- any loader failure, reported with the path
             raise ModelError(f"loading {mjcf} through MjSpec failed: {exc}") from exc
@@ -206,12 +219,30 @@ class RobotModel:
         self._build_actuator_map()
         self._build_body_map()
         self._find_base()
+        self.self_collision_excluded: list[tuple[str, str]] = []
+        if overrides.self_collision:
+            self._exclude_default_pose_contacts(spec)
         self._apply_config_to_model()
         self._apply_overrides()
 
         self.reset()
 
     # -- construction -------------------------------------------------------
+    def _exclude_default_pose_contacts(self, spec) -> None:
+        """Exclude the robot body pairs that touch in the nominal pose (meshes that overlap by design), recompile."""
+        self.reset()
+        objs = {mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, o.name) for o in self.objects}
+        pairs = set()
+        for c in self.data.contact[: self.data.ncon]:
+            b1, b2 = (int(self.model.geom_bodyid[g]) for g in (c.geom1, c.geom2))
+            if b1 and b2 and not {b1, b2} & objs:
+                pairs.add(tuple(sorted((self.model.body(b1).name, self.model.body(b2).name))))
+        self.self_collision_excluded = sorted(pairs)
+        for a, b in self.self_collision_excluded:
+            spec.add_exclude(bodyname1=a, bodyname2=b)
+        self.model = spec.compile()
+        self.data = mujoco.MjData(self.model)
+
     def _resolve_objects(self) -> None:
         """Ids for every injected object, and the body set the rest must exclude."""
         self.object_body_ids: list[int] = []
