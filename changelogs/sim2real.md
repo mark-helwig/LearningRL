@@ -40,7 +40,47 @@ delay and viscous damping are not exported (neither model's delay is).
 - Startup `ViewportCameraController ... no attribute 'scene'` traceback is pre-existing (also in
   the 2026-11-30 locomanip job log).
 
+## Goal (2026-12-02)
+
+1. **Soft walk** (`LearningRL-RPO-SoftWalk-v0`): tracks like Walk-v1 (logged track_lin >= 0.8 / track_ang
+   >= 0.5 by 3000 it at 4096 envs + clean MuJoCo walk_baseline) with impulse-free landings: the force
+   ramps in with no spike, judged on loading rate in LearningRLsim bags (stock 200 Hz) against the
+   Walk-v1 baseline (> 7 BW slams). Levers: rewards, task params, learned gains; no PPO changes.
+2. **Single-leg stand** (`LearningRL-RPO-SingleLegStand-v0`): HCRL's weight-share spec, trained in one
+   run from scratch, no restarts, no curriculum; judged in LearningRLsim on `single_leg_stand`.
+3. Develop on the default motor; at the end train each final cfg on both actuators.
+
+Tools (not in the repo): `workspace/logs/sim2real/` in learningrl-docker -- `eval.sh <walk|sls> <exp>
+<run> <model_N> [presets=pace]` (play export copied to `<run>/eval/<model_N>/`, sim2sim, analysis),
+`touchdown.py` (per-touchdown peak BW, loading rate, rise time, tracking), `sls_check.py` (9 checks).
+
+## Tasks
+
+| Commit | Task | What |
+|---|---|---|
+| `4d75c40` | `LearningRL-RPO-Walk-v1` | HCRL-RPO-Walk-Flat-v0 (Walk-v1, from b20dbac) as the baseline; actuator switch moved to `LearningRLlab/actuator_presets.py` |
+| `c863f9c` | `LearningRL-RPO-SoftWalk-v0` | Walk-v1 + rewards below |
+| `806044a` | `LearningRL-RPO-SingleLegStand-v0` | HCRL SLS v12 cfg, curriculum removed, velocity penalties gated (below); LearningRLsim weight-share term + timeline |
+
+### Soft walk v0 rewards (added to Walk-v1's)
+
+| Name | Weight | Function | Implementation |
+|---|---|---|---|
+| `loading_rate` | -0.5 | sum over feet and substeps of min(dFz/BW, 4)^2, rises only | `EagerContactLoadingRate` on its own per-substep sensor `rpo_feet_lr` (HCRL test C, raw) |
+| `landing_velocity` | -1.0 | squared downward speed of an airborne foot with sole < 5 cm | `foot_landing_velocity` |
+
+### SLS v0 changes vs HCRL v12
+
+| Name | Weight | Function | Implementation |
+|---|---|---|---|
+| `free_leg_vel` | -0.5 | free-leg joint vel^2, times the load-share kernel (std 0.1) | `free_leg_vel_gated` (v12: curriculum 0 -> -0.5 at it 3000) |
+| `arm_vel` | -0.1 | arm joint vel^2, times the load-share kernel | `joint_vel_gated` (v12: curriculum at it 3000) |
+| `support_contact` | -1.0 | stance feet off the ground | constant (v12: -1 -> -2 at it 4500) |
+
 ## Runs
 
 | Run | Task | Actuator | Result |
 |---|---|---|---|
+| `walkv1_base` (`4d75c40`, 3000 it) | Walk-v1 | default | running |
+| `soft_v0` (`c863f9c`, 3000 it) | SoftWalk | default | running |
+| `sls_v0` (`806044a`, 6000 it) | SLS | default | queued |
