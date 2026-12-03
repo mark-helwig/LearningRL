@@ -51,6 +51,7 @@ WALK_WEIGHTS = {
     "loading_rate": 0.0,
     "landing_velocity": 0.0,
     "gain_stiffness": -0.01,
+    "touchdown_force": 0.0,
 }
 SOFT_WEIGHTS = {**WALK_WEIGHTS, "loading_rate": -2.0, "landing_velocity": -10.0}
 TERMS = tuple(WALK_WEIGHTS)
@@ -240,9 +241,10 @@ class Env:
                 d = mjx.step(self.mx, d.replace(ctrl=tau))
                 fz = d.sensordata[:2]
                 rise = jnp.clip((fz - fz_prev) / self.bw, 0.0, self.cfg.loading_cap)
-                cost = cost + jnp.sum(rise**2)
                 on = fz > CONTACT_N
                 first_c, first_d = (air > 0) & on, (cont > 0) & ~on
+                # [loading rate, force on each contact's first substep (BW)]
+                cost = cost + jnp.stack((jnp.sum(rise**2), jnp.sum(jnp.where(first_c, fz / self.bw, 0.0))))
                 lair = jnp.where(first_c, air + dt, lair)
                 lcont = jnp.where(first_d, cont + dt, lcont)
                 air = jnp.where(on, 0.0, air + dt)
@@ -250,7 +252,7 @@ class Env:
                 p = d.xpos[self.feet]
                 return d, fz, cost, air, cont, lair, lcont, p, (p - fp) / dt
 
-            init = (d, fz_prev, jnp.float32(0.0), air, cont, lair, lcont, fp, jnp.zeros_like(fp))
+            init = (d, fz_prev, jnp.zeros(2, jnp.float32), air, cont, lair, lcont, fp, jnp.zeros_like(fp))
             return jax.lax.fori_loop(0, scene.DECIMATION, sub, init)
 
         return jax.vmap(one)(
@@ -427,7 +429,8 @@ class Env:
             "joint_deviation_arms": dev[:, ARM_IDS].sum(1),
             "joint_deviation_waist": dev[:, WAIST_IDS].sum(1),
             "joint_deviation_legs": dev[:, LEG_DEV_IDS].sum(1),
-            "loading_rate": loading_cost * settled,
+            "loading_rate": loading_cost[:, 0] * settled,
+            "touchdown_force": loading_cost[:, 1] * settled,
             "landing_velocity": landing,
             "gain_stiffness": self.gain_scale(s.gcmd)[:, 0].mean(1) / self.cfg.gain_range[1] * self.cfg.gains,
         }, dict(v_yaw=v_yaw, w_z=w_z, g_b=g_b, fz=fz, foot_v=foot_v)
@@ -445,7 +448,7 @@ class Env:
             lin_err=jnp.linalg.norm(s.cmd[:, :2] - x["v_yaw"], axis=-1),
             yaw_err=jnp.abs(s.cmd[:, 2] - x["w_z"]),
             fz_max=x["fz"].max(-1) / self.bw,
-            loading=cost,
+            loading=cost[:, 0],
         )
 
     # ------------------------------------------------------------------ one policy step
