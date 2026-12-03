@@ -100,6 +100,9 @@ def main():
     if env.act_dim > 23:  # gain head: mean at the nominal gains, its own exploration std
         params["actor"][-1]["b"] = params["actor"][-1]["b"].at[23:].set(env.raw0)
         params["log_std"] = params["log_std"].at[23:].set(np.log(ecfg.gain_init_std))
+        # sigmoid-saturated gain dims pay nothing for noise, so the entropy bonus grows their std without bound
+        cap = [np.inf] * 23 + [float(np.log(ecfg.gain_init_std))] * (env.act_dim - 23)
+        pcfg = dataclasses.replace(pcfg, log_std_max=tuple(cap))
     opt, lr = ppo.adam_init(params), jnp.asarray(pcfg.lr, jnp.float32)
     s = env.init(k_env)
     T, N = pcfg.steps_per_env, ecfg.num_envs

@@ -28,6 +28,7 @@ class PPOCfg:
     gamma: float = 0.99
     lam: float = 0.95
     max_grad_norm: float = 1.0
+    log_std_max: tuple | None = None  # per action dim; log_std is projected below it after every step
 
 
 # ------------------------------------------------------------------ networks
@@ -150,6 +151,8 @@ def update(params, opt, lr, batch: Batch, key, cfg: PPOCfg, mirror=None):
             lr = jnp.where(kl > 2 * cfg.desired_kl, lr / 1.5, jnp.where(kl < cfg.desired_kl / 2, lr * 1.5, lr))
             lr = jnp.clip(lr, *cfg.lr_bounds)
         p, o, gn = adam_step(p, g, o, lr, cfg.max_grad_norm)
+        if cfg.log_std_max is not None:
+            p = {**p, "log_std": jnp.minimum(p["log_std"], jnp.asarray(cfg.log_std_max))}
         return (p, o, lr), jnp.stack((surr, vloss, ent, kl, gn))
 
     keys = jax.random.split(key, cfg.epochs)
